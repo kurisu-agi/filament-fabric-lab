@@ -7221,7 +7221,7 @@ function makeFootShadow(){
  shadow.rotation.x=-Math.PI/2;shadow.position.set((x1+x0)/2,bottom-.006,(z1+z0)/2);shadow.renderOrder=-1;scene.add(shadow);return shadow;
 }
 let footShadow=makeFootShadow();
-</script><script>'use strict';
+</script><script src="character.js"></script><script>'use strict';
 // Three mono 24 kHz takes per recording. Decode once on user activation so
 // both the standalone file and the hosted page play without media requests.
 const clothSound=(()=>{
@@ -7345,6 +7345,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let angle=-.115,view=-1,camHeight=2.78,grab=null,activePointer=null,keyboard=false,interacted=false;
 const cameraFocus=new THREE.Vector3();
 let overviewHeight=4.0,zoomFactor=1;
+let overviewCenterY=(character.top+character.bottom)/2;
 let goalAngle=-.115,pitch=.032,goalPitch=.032,orbit=null,dressPinned=false,turnPending=0;
 let lastClock=0,elapsed=0,accumulator=0,tension=0,lastMeter=-1,toastTimer;
 const clothMeshes=legs.map(l=>l.cloth);
@@ -7363,9 +7364,10 @@ function reading(owner,uv){
  return !owner.holes.length||owner.pen.getImageData(x,y,1,1).data[0]>40;
 }
 function surfaceHit(raycaster){
- const objects=[...outerMeshes.filter(m=>m.visible),...tissueMeshes,...(outfit.pants?[...leatherPanels.map(p=>p.mesh),...Array.from(looseLeather,f=>f.mesh)]:[]),...shoePair.children];
+ const objects=[...character.meshes,...outerMeshes.filter(m=>m.visible),...tissueMeshes,...(outfit.pants?[...leatherPanels.map(p=>p.mesh),...Array.from(looseLeather,f=>f.mesh)]:[]),...shoePair.children];
  for(const hit of raycaster.intersectObjects(objects,false)){
-  const m=hit.object,owner=m.userData.leather||m.userData.leg||m.userData.foot||((m===skirt||m===hemFacing)?skirtDamage:null);
+  const m=hit.object;if(m.userData.character)return null;
+  const owner=m.userData.leather||m.userData.leg||m.userData.foot||((m===skirt||m===hemFacing)?skirtDamage:null);
   if(owner&&!reading(owner,hit.uv))continue;
   return hit;
  }return null;
@@ -7479,8 +7481,8 @@ function positionCamera(){
  hint.style.left=((p.x+1)*stage.clientWidth/2)+'px';hint.style.top=((1-p.y)*stage.clientHeight/2)+'px';}
 }
 function constrainFocus(){
- if(zoomFactor===1){cameraFocus.set(0,stage.clientWidth<650?1.57:1.42,.10);return;}
- cameraFocus.y=clamp(cameraFocus.y,-1.49,torsoMeshTop+.2);cameraFocus.x=clamp(cameraFocus.x,-1.30,1.30);cameraFocus.z=clamp(cameraFocus.z,-.93,1.19);
+ if(zoomFactor===1){cameraFocus.set(0,overviewCenterY,.10);return;}
+ cameraFocus.y=clamp(cameraFocus.y,character.bottom,character.top);cameraFocus.x=clamp(cameraFocus.x,-1.30,1.30);cameraFocus.z=clamp(cameraFocus.z,-.93,1.19);
 }
 function frameView(index){
  const p=viewPoses[index];if(!p)return;
@@ -7504,7 +7506,9 @@ function updateLens(){
 }
 function resize(){
  const w=stage.clientWidth,h=stage.clientHeight;
- overviewHeight=Math.max(w<650?6.96:5.91,2.15/(w/Math.max(1,h)));
+ const topInset=Math.max(28,document.querySelector('.contact-tools').getBoundingClientRect().bottom+14),bottomInset=w<650?90:42;
+ overviewHeight=Math.max((character.top-character.bottom)*h/Math.max(1,h-topInset-bottomInset),3.25/(w/Math.max(1,h)));
+ overviewCenterY=(character.top+character.bottom)/2+(topInset-bottomInset)*overviewHeight/(2*Math.max(1,h));
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.setSize(w,h,false);updateLens();
 }
 new ResizeObserver(resize).observe(stage);resize();
@@ -7604,6 +7608,7 @@ function updateFabricLabel(){
  if(swatch){const chip=materialsButton.querySelector('.chip');chip.getContext('2d').drawImage(swatch,70,0,120,140,0,0,chip.width,chip.height);}
 }
 function syncFabric(){
+ character.syncOutfit();
  const style=wardrobe.stockings[fabric.color];
  for(const leg of legs){
   const u=leg.uniforms;const tint=dyes[fabric.dye][1];u.construction.value=fabric.color;u.customDye.value=tint?1:0;

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Character verification</title>
+<style>body{font:15px system-ui;margin:20px;background:#eef2ef}pre{white-space:pre-wrap}iframe{width:1100px;height:820px;border:0;max-width:100%}</style>
+<h1>Character verification</h1>
+<pre id="result">Running the actual scene…</pre>
+<iframe title="Material viewer under test" src="../index.html"></iframe>
+<script>
+const frame = document.querySelector('iframe');
+frame.onload = async () => {
+  const report = document.querySelector('#result');
+  try {
+    const results = frame.contentWindow.eval(`(() => {
+      const results = [];
+      function check(name, condition) {
+        if (!condition) throw new Error(name);
+        results.push('PASS ' + name);
+      }
+      const part = name => character.meshes.find(m => m.name === name);
+      check('adult character and complete upper body', character.group.userData.age === 24 &&
+        ['face','hair-crown','long-straight-hair','white-shirt','tailored-blazer','bow-knot'].every(name => part(name)) &&
+        character.meshes.filter(m => m.name === 'hand-palm').length === 2);
+      for (const m of character.meshes) {
+        const g = m.geometry;
+        for (const key of ['position','normal']) check(m.name + ' finite ' + key, [...g.attributes[key].array].every(Number.isFinite));
+        if (g.index) check(m.name + ' valid triangles', [...g.index.array].every(i => i < g.attributes.position.count));
+      }
+      const vertex = new THREE.Vector3();
+      const meshes = [...character.meshes, ...legs.map(l=>l.cloth), ...footParts.map(f=>f.cloth)];
+      for (let pose = 0; pose < standingPoses.length; pose++) {
+        selectStance(pose, true);
+        for (const view of [0,1,2]) {
+          frameView(view); scene.updateMatrixWorld(true);
+          let maxXY = 0;
+          for (const m of meshes) {
+            const attr = m.geometry.attributes.position;
+            for (let i = 0; i < attr.count; i++) {
+              vertex.fromBufferAttribute(attr,i).applyMatrix4(m.matrixWorld).project(camera);
+              maxXY = Math.max(maxXY, Math.abs(vertex.x), Math.abs(vertex.y));
+              if (vertex.z < -1 || vertex.z > 1) throw new Error('camera depth clips ' + m.name);
+            }
+          }
+          check('pose ' + pose + ' view ' + view + ' full body inside overview', maxXY < .99);
+        }
+      }
+      const original = {...fabric};
+      fabric.shade = 5; syncFabric();
+      const coat = part('tailored-blazer').material;
+      check('existing dye selector also colors blazer', coat.color.equals(new THREE.Color().setRGB(...dyes[5][1].map(v=>v/255),THREE.SRGBColorSpace)));
+      Object.assign(fabric, original); syncFabric();
+      choosePants(1);
+      check('existing trousers remain usable', outfit.pants === 1 && !skirt.visible && character.group.visible);
+      choosePants(0);
+      selectStance(0,true); frameView(0);
+      const head = new THREE.Vector3(0,6.4,.35); body.localToWorld(head);
+      const direction = head.clone().sub(camera.position).normalize();
+      const testRay = new THREE.Raycaster(camera.position,direction);
+      check('upper body blocks interactions through clothes', surfaceHit(testRay) === null);
+      const leg = body.localToWorld(legPoint(.5,.55,1,.015));
+      testRay.set(camera.position, leg.sub(camera.position).normalize());
+      check('lower body is still interactive', surfaceHit(testRay) !== null);
+      zoomFactor = 2; cameraFocus.y = 6.4; updateLens();
+      check('zoom can focus on head', cameraFocus.y === 6.4 && camHeight < overviewHeight);
+      frameView(0);
+      return {checks:results.length, results};
+    })()`);
+    report.textContent = `PASS: ${results.checks} desktop checks\n` + results.results.join('\n');
+    for (const [width,height] of [[390,844],[360,740],[649,844],[650,844],[667,844],[768,900]]) {
+      frame.style.width = width + 'px'; frame.style.height = height + 'px';
+      await new Promise(resolve => frame.contentWindow.requestAnimationFrame(() => frame.contentWindow.requestAnimationFrame(resolve)));
+      const bounds = frame.contentWindow.eval(`(() => {
+        frameView(0);scene.updateMatrixWorld(true);
+        const p=new THREE.Vector3();let x=0,y=0;
+        for(const m of [...character.meshes,...legs.map(l=>l.cloth),...footParts.map(f=>f.cloth)]){
+          const a=m.geometry.attributes.position;
+          for(let i=0;i<a.count;i++){p.fromBufferAttribute(a,i).applyMatrix4(m.matrixWorld).project(camera);x=Math.max(x,Math.abs(p.x));y=Math.max(y,Math.abs(p.y));}
+        }
+        const head=body.localToWorld(new THREE.Vector3(0,7.07,0)).project(camera);
+        return {x,y,headY:(1-head.y)*stage.clientHeight/2,toolsBottom:document.querySelector('.contact-tools').getBoundingClientRect().bottom};
+      })()`);
+      if(bounds.x>=.99||bounds.y>=.99) throw new Error(`viewport ${width}×${height} clips the model`);
+      if(bounds.headY<=bounds.toolsBottom+4) throw new Error(`viewport ${width}×${height} toolbar covers the head`);
+      report.textContent += `\nPASS: ${width}×${height} overview contains the full body`;
+    }
+    document.title = 'PASS — Character verification';
+  } catch (error) {
+    report.textContent = 'FAIL: ' + error.message;
+    document.title = 'FAIL — Character verification';
+    throw error;
+  }
+};
+</script>
