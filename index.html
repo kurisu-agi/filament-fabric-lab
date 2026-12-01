@@ -6497,6 +6497,17 @@ void main(){
 upperBody.material.vertexShader='attribute float heightAboveBand; varying float beltDistance;\n'+
  vertexShader.replace('vUv=uv;','vUv=uv; beltDistance=heightAboveBand;');
 body.add(upperBody);
+const gustPeriod=2;
+function gustHeading(cycle){
+ return .43+.49*Math.sin(cycle*2.39)+.14*Math.sin(cycle*.81);
+}
+function gustSpeed(time,strength,delay,exposure,azimuth){
+ const phase=time%gustPeriod;if(!strength||phase>1.24)return 0;
+ const cycle=Math.floor(time/gustPeriod),t=phase-delay;
+ const envelope=smooth(0,.20,t)*(1-smooth(.51,.94,t));
+ const variation=1+.115*Math.sin(4.9*t+.65*Math.cos(azimuth))+.055*Math.sin(8.3*t+azimuth*2);
+ return (4.58+.12*Math.sin(cycle*1.37))*strength*envelope*variation*exposure;
+}
 let standYaw=0;
 function makeDrape(){
  // One simulation column per pleat landmark, joined across the back seam.
@@ -6566,7 +6577,6 @@ function makeDrape(){
  }
  attr.setUsage(THREE.DynamicDrawUsage);
  let pinch=null,awake=3.1,dirty=true,calmPose=null,sampleLoad=false;
- const gustPeriod=2;
  let lastGust=-1,lastWindYaw=NaN;
  const windLocal=new THREE.Vector3(),worldToBody=body.quaternion.clone().invert();
  // Compact gust envelope. Its front reaches successive pleats at different times;
@@ -6577,7 +6587,7 @@ function makeDrape(){
   const cycle=Math.floor(time/gustPeriod);
   if(cycle!==lastGust||standYaw!==lastWindYaw){
    lastGust=cycle;lastWindYaw=standYaw;
-   const heading=.43+.49*Math.sin(cycle*2.39)+.14*Math.sin(cycle*.81);
+   const heading=gustHeading(cycle);
    const direction=heading-standYaw;
    windLocal.set(Math.cos(direction),0,Math.sin(direction)).applyQuaternion(worldToBody);
    for(let i=0;i<N;i++){
@@ -6588,10 +6598,7 @@ function makeDrape(){
   }
   let peak=0;
   for(let i=0;i<N;i++){
-   const t=phase-flowDelay[i];
-   const envelope=smooth(0,.20,t)*(1-smooth(.51,.94,t));
-   const variation=1+.115*Math.sin(4.9*t+.65*Math.cos(i/N*TAU))+.055*Math.sin(8.3*t+i/N*TAU*2);
-   airSpeed[i]=(4.58+.12*Math.sin(cycle*1.37))*strength*envelope*variation*exposure[i];peak=Math.max(peak,airSpeed[i]);
+   airSpeed[i]=gustSpeed(time,strength,flowDelay[i],exposure[i],i/N*TAU);peak=Math.max(peak,airSpeed[i]);
   }
   return peak>.00001;
  }
@@ -10397,6 +10404,7 @@ function selectStance(next,initial=false){
  // The pelvis and waistband are shared. Lower skirt contact and foot shadows follow the new footprint.
  if(initial)standingHulls.length=0;
  dressHull=standingHulls[next]??(standingHulls[next]=makeDressHull());dressHull.clear();refitSkirt();
+ character.resetMotion();
  scene.remove(footShadow);footShadow.geometry.dispose();footShadow.material.map.dispose();footShadow.material.dispose();footShadow=makeFootShadow();
  if(view>=4)frameView(view);
 }
@@ -10469,12 +10477,16 @@ function animate(ms){
  turnPending-=turnStep*steps;
  // Sample the wind on the display clock so low frame rates do not stretch its period.
  const windTime=(ms-windEpoch)*.001;
+ const windStrength=stillAir.checked ? 0 : (reduced ? .32 : 1);
  while(accumulator>=step){
   dressHull.clear();physics(step);
-  drape.step(step,grab,Math.max(0,windTime-accumulator+step),stillAir.checked ? 0 : (reduced ? .32 : 1),turnStep);
+  const physicsTime=Math.max(0,windTime-accumulator+step);
+  drape.step(step,grab,physicsTime,windStrength,turnStep);
+  character.step(step,physicsTime,windStrength,turnStep);
   accumulator-=step;
  }
  drape.flush();
+ character.flush();
  body.updateMatrixWorld(true);
  if(grab){
   updateContactSkin(grab);updateMeshStrain(grab);

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Character motion verification</title>
+<style>body{font:15px system-ui;margin:20px;background:#eef2ef}pre{white-space:pre-wrap}iframe{width:1100px;height:820px;border:0;max-width:100%}</style>
+<h1>Character motion verification</h1>
+<pre id="result">Running the actual scene…</pre>
+<iframe title="Material viewer under test" src="../index.html"></iframe>
+<script>
+document.querySelector('iframe').onload = function () {
+  const report = document.querySelector('#result');
+  try {
+    const result = this.contentWindow.eval(`(() => {
+      const results = [], metrics = {};
+      function check(name, pass) {
+        if (!pass) throw new Error(name);
+        results.push('PASS ' + name);
+      }
+      check('model supports fixed-step physics and reset',
+        typeof character.step === 'function' && typeof character.flush === 'function' &&
+        typeof character.resetMotion === 'function');
+      selectStance(0, true); frameView(0);
+      const point = new THREE.Vector3(), matrix = new THREE.Matrix4();
+      function capture() {
+        scene.updateMatrixWorld(true);
+        const inverse = body.matrixWorld.clone().invert();
+        return character.meshes.map(mesh => {
+          const a = mesh.geometry.attributes.position, coords = [];
+          matrix.multiplyMatrices(inverse, mesh.matrixWorld);
+          for (let i = 0; i < a.count; i += Math.max(1, Math.floor(a.count / 64))) {
+            point.fromBufferAttribute(a, i).applyMatrix4(matrix);
+            coords.push(point.x, point.y, point.z);
+          }
+          return {name:mesh.name, coords};
+        });
+      }
+      function distance(a, b, filter = () => true) {
+        let sum = 0, count = 0, max = 0;
+        for (let m = 0; m < a.length; m++) if (filter(a[m].name)) {
+          for (let i = 0; i < a[m].coords.length; i += 3) {
+            const d = Math.hypot(...[0,1,2].map(k => a[m].coords[i+k] - b[m].coords[i+k]));
+            sum += d*d; count++; max = Math.max(max, d);
+          }
+        }
+        return {rms:Math.sqrt(sum / Math.max(1, count)), max};
+      }
+      const hair = name => /hair|fringe|lock|strand/.test(name);
+      const clothing = name => /blazer|shirt|bow|lapel|sleeve/.test(name);
+      const hands = name => name === 'hand-palm';
+      const h = 1/90;
+      function advance(seconds, strength, spin = 0, start = 100) {
+        const n = Math.round(seconds / h);
+        for (let i = 0; i < n; i++) {
+          const time = start + (i+1)*h, turn = spin*h;
+          drape.step(h, null, time, strength, turn);
+          character.step(h, time, strength, turn);
+        }
+        drape.flush(); character.flush();
+        return capture();
+      }
+      function reset() {
+        standYaw = 0; drape.reset(); character.resetMotion();
+        return advance(8, 0);
+      }
+      const calm = reset();
+      const calmLater = advance(2, 0, 0, 108);
+      metrics.calm = distance(calm, calmLater);
+      check('still air reaches a stable rest', metrics.calm.max < .006);
+      const wind = advance(.75, 1, 0, 110);
+      metrics.windHair = distance(calmLater, wind, hair);
+      metrics.windClothing = distance(calmLater, wind, clothing);
+      metrics.windBody = distance(calmLater, wind, hands);
+      check('wind moves free hair', metrics.windHair.max > .002);
+      check('wind moves clothing', metrics.windClothing.max > .0005);
+      check('body and arms respond to wind', metrics.windBody.max > .00005);
+      check('wind response remains bounded', distance(calmLater, wind).max < .85);
+      const stopped = advance(.25, 0, 0, 110.75);
+      metrics.afterWindStops = distance(wind, stopped, hair);
+      check('hair keeps moving after wind stops', metrics.afterWindStops.max > .0001);
+      const rested = advance(12, 0, 0, 111);
+      metrics.afterDamping = distance(calmLater, rested);
+      check('wind motion decays after stopping', metrics.afterDamping.max < .012);
+      const fullWind = metrics.windHair.rms;
+      const reducedCalm = reset();
+      const reducedWind = advance(.75, .32, 0, 110);
+      metrics.reducedWind = distance(reducedCalm, reducedWind, hair);
+      check('reduced wind produces less hair motion', metrics.reducedWind.rms < fullWind);
+      const beforeTurn = reset();
+      const turned = advance(.5, 0, 1.6, 120);
+      metrics.turnHair = distance(beforeTurn, turned, hair);
+      metrics.turnBody = distance(beforeTurn, turned, hands);
+      metrics.turnClothing = distance(beforeTurn, turned, clothing);
+      check('turning in still air moves hair', metrics.turnHair.max > .002);
+      check('turning in still air moves body and arms', metrics.turnBody.max > .0001);
+      check('turning in still air moves clothing', metrics.turnClothing.max > .0005);
+      const turnStopped = advance(.15, 0, 0, 120.5);
+      metrics.turnTail = distance(turned, turnStopped, hair);
+      check('inertia persists after turning stops', metrics.turnTail.max > .0001);
+      const reversed = advance(.5, 0, -1.6, 120.65);
+      check('reversing the turn changes the response', distance(turnStopped, reversed, hair).max > .002);
+      advance(12, 0, 0, 121.15);
+      const finalRest = capture();
+      metrics.turnDamping = distance(beforeTurn, finalRest);
+      check('turn motion decays in still air', metrics.turnDamping.max < .012);
+      for (const mesh of character.meshes) {
+        for (const key of ['position','normal']) {
+          check(mesh.name + ' finite moving ' + key,
+            [...mesh.geometry.attributes[key].array].every(Number.isFinite));
+        }
+      }
+      reset();
+      return {results, metrics};
+    })()`);
+    report.textContent = 'PASS: ' + result.results.length + ' motion checks\n' +
+      result.results.join('\n') + '\n\nMeasured movement (model units):\n' +
+      JSON.stringify(result.metrics, null, 2);
+    document.title = 'PASS — Character motion verification';
+  } catch (error) {
+    report.textContent = 'FAIL: ' + error.message;
+    document.title = 'FAIL — Character motion verification';
+    throw error;
+  }
+};
+</script>

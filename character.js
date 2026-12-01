@@ -17,6 +17,12 @@ const character = (() => {
   };
 
   function add(name, geometry, material) {
+    const {position,normal,uv}=geometry.attributes;
+    geometry.setAttribute('bindPoint',position.clone());
+    if(material.userData.woven){
+      for(let i=0;i<position.count;i++)
+        uv.setXY(i,.40*position.getX(i)+.27*(1-Math.abs(normal.getZ(i)))*position.getZ(i),.72*position.getY(i));
+    }
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = name;
     mesh.userData.character = true;
@@ -45,15 +51,7 @@ const character = (() => {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    if (closed) {
-      const n = g.attributes.normal, a = vec(), b = vec();
-      for (let j = 0; j <= rows; j++) {
-        const left = j * (cols + 1), right = left + cols;
-        a.fromBufferAttribute(n, left).add(b.fromBufferAttribute(n, right)).normalize();
-        n.setXYZ(left, a.x, a.y, a.z);
-        n.setXYZ(right, a.x, a.y, a.z);
-      }
-    }
+    if(closed){g.userData.seam=[cols,rows];closeNormalSeam(g,cols,rows);}
     return g;
   }
 
@@ -79,63 +77,55 @@ const character = (() => {
     g.dispose();
   }
 
-  const vertexShader = `
-    varying vec3 N, P;
-    varying vec2 chart;
-    void main() {
-      N = normal;
-      P = position;
-      chart = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-    }`;
-  const inputs = 'varying vec3 N, P; varying vec2 chart; uniform vec3 tint;';
-  function paint(value, fragment, uniforms = {}) {
-    const color = new THREE.Color(value);
-    const mat = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, uniforms: {tint: {value: color}, ...uniforms}, vertexShader,
-      fragmentShader: inputs + '\n' + fragment + `
-        void main() {
-          gl_FragColor = vec4(pigment(), 1.);
-          #include <colorspace_fragment>
-        }`
-    });
-    mat.color = color;
-    return mat;
+  // Use the same studio, wool tile and skin fields as the existing skirt and legs.
+  // Bind coordinates keep the weave and pore pattern fixed to the moving surface.
+  const bindVertex=vertexShader.replace('void main()', 'attribute vec3 bindPoint; void main()')
+    .replace('vLocal=position;', 'vLocal=bindPoint;');
+  function material(fragment,uniforms={}) {
+    const m=surfaceMaterial(common+fragment,uniforms,{side:THREE.DoubleSide});
+    m.vertexShader=bindVertex;
+    return m;
   }
-  const diffuse = `
-    float key(vec3 n) { return dot(normalize(n), normalize(vec3(-.52,.74,.86))); }
-    float shade(float k) {
-      return .70 + .12*smoothstep(-.33,-.25,k) + .10*smoothstep(.10,.19,k) + .12*max(0.,k);
-    }`;
-  const cloth = value => paint(value, diffuse + `
-    vec3 pigment() {
-      vec3 n=normalize(gl_FrontFacing ? N : -N);
-      float k=key(n);
-      float light=.80*shade(k)+.32*max(0.,k)+.035*n.y;
-      return tint*vec3(.98,.95,1.055)*light+vec3(.007,.0055,.009)*light;
-    }`);
-  const skin = paint('#ffe0cd', diffuse + `
-    vec3 pigment() {
-      float k = key(gl_FrontFacing ? N : -N);
-      float underJaw = smoothstep(5.84,6.02,P.y)*step(abs(P.x),.202)*step(5.68,P.y);
-      return tint * mix(vec3(1.),vec3(.83,.68,.61),underJaw)
-          * mix(vec3(.69,.54,.49), vec3(1.01,.99,.97),
-                        .50*smoothstep(-.45,-.30,k)+.50*smoothstep(-.06,.35,k));
-    }`);
-  const coat = cloth('#303039'), lapel = cloth('#373541'), pocket = cloth('#363540');
-  const shirt = cloth('#f6f3f8'), shirtShade = cloth('#d2cdd5');
-  const silk = cloth('#79293e'), silkShadow = cloth('#551f30');
-  const foldedSilk = paint('#782c42', diffuse + `
-    vec3 pigment() {
-      float u=chart.x, v=chart.y;
-      float furrow=(1.-smoothstep(.0,.075,abs(v-(.53+.08*sin(u*4.)))/(.25+.9*u)));
-      float fold=.17*sin((v*2.6+.35*u)*6.283)*sin(3.14*u);
-      return tint*(shade(key(gl_FrontFacing ? N : -N)) + fold - .30*furrow*(1.-u))
-           + vec3(.009,.003,.005)*sin(3.14*u);
-    }`);
-  const coatInk = cloth('#16161b'), hardButton = cloth('#444148');
-  const nail = cloth('#f5c9b8');
-  const earShadow = cloth('#de9d85'), earInk = cloth('#ad7463');
+  function cloth(value,pile=.83,sheen=0) {
+    const tint=new THREE.Color(value);
+    const m=material(skirtFabric+`
+      uniform vec3 tint; uniform float pile,sheen;
+      void main(){
+        vec3 N=normalize(gl_FrontFacing?vNormal:-vNormal);
+        vec3 dye=sRGBTransferOETF(vec4(tint,1.)).rgb;
+        vec3 base=flannel(dye,vUv,N,pile,1.);
+        vec3 halfV=normalize(keyLight()+sightLine()),thread=normalize(cross(vec3(0,1,0),N)+vec3(.00001));
+        float across=dot(thread,halfV);
+        float lobe=pow(max(dot(N,halfV),0.),15.)*exp(-6.*across*across);
+        gl_FragColor=vec4(base+sheen*(.6*dye+vec3(.13))*lobe,1.);
+      }`,{...skirtUniforms,skirtStyle:{value:0},tint:{value:tint},pile:{value:pile},sheen:{value:sheen}});
+    m.color=tint;m.userData.woven=true;
+    return m;
+  }
+  function skinMaterial(drawing,pigment=[1,1,1]) {
+    return material(skinLayers+torsoLight+`
+      ${drawing?'uniform sampler2D drawing;':''}
+      uniform vec3 pigment;
+      void main(){
+        vec3 N=normalize(gl_FrontFacing?vNormal:-vNormal);
+        float cheek=bell(abs(vLocal.x),.24,.085)*bell(vLocal.y,6.29,.09);
+        float u=${drawing?'atan(vLocal.x,vLocal.z+.07)/tau+.5':'vUv.x'};
+        SkinLayer tissue=skinAtUV(N,.045+.16*cheek,.17,0.,u,skinTiles,skinOffset);
+        tissue.color*=pigment;
+        ${drawing?`vec3 mark=texture2D(drawing,vUv).rgb/vec3(1.,.8863,.8157);
+          tissue.color*=mix(vec3(1.),mark,smoothstep(.01,.14,vLocal.z));
+          tissue.roughness+=.075*(1.-mark.r);`:''}
+        vec3 lit=lightTorso(illuminateSkin(tissue,0.,1.),tissue.normal);
+        gl_FragColor=vec4(lit,1.);
+      }`,{...skinUniforms(drawing?2.1:2.7,.51,.31),pigment:{value:new THREE.Vector3(...pigment)},...(drawing?{drawing:{value:drawing}}:{})});
+  }
+  const skin=skinMaterial();
+  const coat=cloth('#303039'),lapel=cloth('#373541'),pocket=cloth('#363540');
+  const shirt=cloth('#f6f3f8',.22),shirtShade=cloth('#d2cdd5',.2);
+  const silk=cloth('#79293e',.23,.44),silkShadow=cloth('#551f30',.23,.40),foldedSilk=silk;
+  const coatInk=cloth('#16161b',.25),hardButton=cloth('#444148',.05,.50);
+  const nail=skinMaterial(null,[1.03,.92,.90]);
+  const earShadow=skinMaterial(null,[.86,.74,.70]),earInk=skinMaterial(null,[.70,.55,.52]);
 
   // End below the waistband. The gently squared hip section clears the skirt
   // pleats, while the centre-front quarters round up towards the fastening.
@@ -407,7 +397,7 @@ const character = (() => {
     function eye(right) {
       p.save();
       if (right) { p.translate(400,1);p.scale(-1,1); }
-      p.translate(0,250);p.scale(1,.87);p.translate(0,-250);
+      p.translate(135,250);p.scale(.88,.75);p.translate(-135,-250);
       // The inner corner is lower and lighter. The upper lid trims both
       // the iris and its reflection, exactly as in the frontal design.
       const lid='M 101 246 C 114 231 145 229 159 244 Q 166 251 168 258 '+
@@ -449,67 +439,47 @@ const character = (() => {
     line('M180 349 Q183 347.6 186 347.5 M215 348 Q217 348 219.5 349','#865b55',1.1);
     ellipse(201,355.5,7.3,1.5,'#ffeadd');
     const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.colorSpace = THREE.NoColorSpace;
     texture.anisotropy = 4;
     return texture;
   }
-  const faceMat = paint('#ffe2d0', diffuse + `
-    uniform sampler2D drawing;
-    vec3 pigment() {
-      vec3 color=texture2D(drawing,chart).rgb;
-      vec3 n=normalize(N);
-      // Keep the small nose plane in the light. Reserve the cel boundary
-      // for the turn of the cheek into the underside of the jaw.
-      float k=key(n);
-      float jaw=(1.-smoothstep(.15,.77,n.z))*(1.-smoothstep(6.14,6.42,P.y));
-      float shade=(1.-smoothstep(-.63,-.34,k))*(.10+.9*jaw);
-      return color*mix(vec3(1.002,.994,.98),vec3(.83,.69,.62),shade);
-    }`,{drawing:{value:facePainting()}});
-  const head = table([
-    [5.925,.013,.210,.182], [5.948,.079,.245,.111],[6.012,.172,.284,-.065],
-    [6.084,.254,.315,-.192],[6.181,.314,.322,-.274],[6.274,.355,.326,-.333],
-    [6.375,.381,.330,-.369],[6.495,.390,.347,-.387],[6.631,.389,.351,-.391],
-    [6.778,.357,.326,-.377],[6.91,.299,.245,-.315],[7.037,.135,.075,-.165],
-    [7.066,.012,-.026,-.047]
+  const faceMat=skinMaterial(facePainting());
+  // The first rings turn underneath the jaw and into the neck. Elevating the
+  // mandibular angles towards the ears leaves a broad chin pad in profile.
+  const head=table([
+    // station, half width, front, back, front elevation, rear elevation
+    [0,.023,.105,.045,6.017,6.063],[.034,.097,.202,-.038,5.998,6.107],
+    [.063,.157,.261,-.101,6.004,6.148],[.113,.213,.290,-.188,6.036,6.197],
+    [.19,.272,.303,-.287,6.10,6.236],[.28,.326,.325,-.368,6.184,6.281],
+    [.38,.368,.338,-.427,6.28,6.353],[.49,.392,.352,-.476,6.39,6.43],
+    [.62,.396,.370,-.504,6.52,6.54],[.76,.387,.364,-.505,6.66,6.67],
+    [.89,.354,.337,-.470,6.79,6.79],[1.02,.279,.241,-.391,6.92,6.92],
+    [1.12,.129,.074,-.212,7.02,7.02],[1.155,.010,-.055,-.078,7.055,7.055]
   ]);
   function skullPoint(u,v) {
-    const a=(u-.5)*TAU, c=Math.cos(a), h=mix(5.925,7.066,v);
-    const x=head(h,1)*Math.sin(a), f=head(h,2), b=head(h,3);
-    const y=h+.115*(1-c)*.5*(1-smooth(6.01,6.39,h))*smooth(5.925,6.00,h);
-    const forward=Math.max(0,c);
-    let z=(f+b)/2+(f-b)/2*(c>0?c**.63:c);
-    const ridge=.028*bell(x,0,.047)*bell(y,6.285,.122);
-    const tip=.051*bell(x,0,.048)*bell(y,6.193,.043);
-    const wings=.009*bell(Math.abs(x),.040,.024)*bell(y,6.184,.024);
-    const muzzle=.008*bell(x,0,.107)*(bell(y,6.085,.021)+.86*bell(y,6.054,.018));
-    const socket=.017*bell(Math.abs(x),.182,.094)*bell(y,6.378,.072);
-    z+=forward**5*(ridge+tip+wings+muzzle-socket);
-    // Clear the underside of the crown at the parietal eminences.
-    const scalp=1-.105*smooth(6.60,6.89,y);
-    return vec(x*scalp,y,mix(-.035,z,scalp));
+    const a=(u-.5)*TAU,c=Math.cos(a),h=v*1.155,forward=Math.max(0,c);
+    const x=head(h,1)*Math.sin(a),f=head(h,2),b=head(h,3);
+    const y=mix(head(h,4),head(h,5),.5*(1-c));
+    let z=(f+b)/2+(f-b)/2*(c>0?c**.74:c);
+    const brow=.024*bell(Math.abs(x),.174,.104)*bell(y,6.468,.046);
+    const socket=.027*bell(Math.abs(x),.180,.110)*bell(y,6.376,.068);
+    const cheek=.028*bell(Math.abs(x),.234,.122)*bell(y,6.29,.088);
+    const ridge=.048*bell(x,0,.056)*bell(y,6.275,.130);
+    const nose=.061*bell(x,0,.053)*bell(y,6.191,.048)
+      +.022*bell(Math.abs(x),.048,.021)*bell(y,6.181,.026);
+    const lips=bell(x,0,.089)*(.017*bell(y,6.083,.014)+.022*bell(y,6.057,.016)
+      -.008*bell(y,6.071,.009));
+    z+=forward**4*(brow-socket+cheek+ridge+nose+lips);
+    const scalp=1-.19*smooth(6.44,6.79,y);
+    return vec(x*scalp,y,mix(-.069,z,scalp));
   }
   const faceGeo=surface(96,80,skullPoint,true);
   const vertices=faceGeo.attributes.position, chart=faceGeo.attributes.uv;
   for (let i=0;i<vertices.count;i++) {
-    const frontHalf=Math.cos((chart.getX(i)-.5)*TAU)>0;
-    chart.setXY(i,frontHalf?(200+vertices.getX(i)*chartScale)/400:.01,
+    chart.setXY(i,(200+vertices.getX(i)*chartScale)/400,
       1-(chartTop-vertices.getY(i))*chartScale/440);
   }
   add('face',faceGeo,faceMat);
-  // A fine silhouette separates the light cheek and chin from the neck.
-  const edgeInk=new THREE.ShaderMaterial({
-    side:THREE.BackSide,
-    vertexShader:`void main() {
-      gl_Position=projectionMatrix*modelViewMatrix*vec4(position+.0032*normal,1.);
-    }`,
-    fragmentShader:`void main() {
-      gl_FragColor=vec4(.25,.132,.094,1.);
-      #include <colorspace_fragment>
-    }`
-  });
-  const jawInk=new THREE.Mesh(faceGeo,edgeInk);
-  jawInk.name='jaw-outline';group.add(jawInk);
-
   // The helix shell is cantilevered behind the temple. Its concha faces
   // forward and out, so a portion of each ear reads in either view.
   for (const s of [-1,1]) {
@@ -517,7 +487,7 @@ const character = (() => {
       const a=u*TAU, l=v*(.075+.012*Math.sin(a))*Math.cos(a);
       const h=v*.123*Math.sin(a)+.22*l;
       const relief=.022*(1-v)+.025*bell(v,.77,.19);
-      return vec(s*(.371+.57*l+.82*relief+.13*h),6.316+h,-.004-.82*l+.57*relief);
+      return vec(s*(.371+.57*l+.82*relief+.13*h),6.316+h,-.090-.82*l+.57*relief);
     }
     add('ear',surface(40,14,earPoint),skin);
     const rim=(a,r,dz)=>{
@@ -532,97 +502,109 @@ const character = (() => {
   // curl around the head and break at the individual locks. A finer, darker
   // root follows the same part from crown through the ends of the back fall.
   function hairPaint(strand=false) {
-    return paint('#373239', `
-      uniform float separate;
-      vec3 pigment() {
-        vec3 n=normalize(N);
-        float a=atan(P.x, P.z+.037);
-        float t=clamp((7.1-P.y)/.68,0.,1.);
-        float phase=a*4.7 + .24*sin(a*3.+t*2.) + .16*t;
-        float lane=separate>.5 ? chart.x : fract(phase);
-        float arc=cos(6.28318*lane);
-        float fine=sin(phase*49.+.7*sin(phase*12.));
-        float grain=sin(phase*10.+.6*sin(phase*3.));
-        float ridge=separate>.5 ? pow(abs(2.*lane-1.),8.) : pow(.5+.5*arc,14.);
-        ridge*=1.-separate*.50*smoothstep(6.47,6.96,P.y);
-        float lift=dot(n,normalize(vec3(-.55,.72,.84)));
-        float plane=separate*.09*(1.-smoothstep(.53,.61,lane))*sin(3.14159*chart.y);
-        float base=.91+.22*max(0.,lift)+.035*grain+.008*fine+plane;
-        float center=6.83+.051*cos(a+.45)+.012*sin(phase*1.38)-.012*arc;
-        float width=.044+.014*sin(phase*2.6)+.004*fine;
-        float band=(1.-smoothstep(width*.56,width+.008,abs(P.y-center)))*
-          (.55+.45*clamp(lift+.30,0.,1.))*(1.-.74*ridge);
-        float glint=1.-smoothstep(.012,.037,abs(P.y-center-.041));
-        float silk=.11*pow(max(0.,1.-abs(2.*lane-.64)),4.)*(1.-smoothstep(5.9,6.55,P.y));
-        vec3 c=tint*(base-.49*ridge+silk)+vec3(.038,.028,.039)*band+
-               vec3(.011,.009,.012)*glint*(1.-ridge);
-        return max(c,vec3(.005));
-      }`, {separate:{value:strand?1:0}});
+    return material(`
+      uniform float strand;
+      void main(){
+        vec3 N=normalize(gl_FrontFacing?vNormal:-vNormal),V=sightLine();
+        vec3 T=dFdx(vPoint)*dFdy(vUv.x)-dFdy(vPoint)*dFdx(vUv.x);
+        T=normalize(T+vec3(0.,1.e-9,0.));
+        vec3 up=normalize(vec3(.012,1.,.005)-N*dot(vec3(.012,1.,.005),N)+vec3(1.e-6));
+        if(dot(T,up)<0.)T=-T;
+        T=normalize(mix(T,up,.42+.50*smoothstep(6.19,6.51,vLocal.y)));
+        float a=atan(vLocal.x,vLocal.z+.085);
+        float stream=a*4.3+.13*sin(a*3.+vLocal.y*1.14);
+        float yarn=mix(stream*33.,vUv.x*17.,strand);
+        float fibres=.5*band(yarn)+.29*band(2.43*yarn+.09*sin(vLocal.y));
+        float ribbons=.5+.5*cos(tau*stream+.53*sin(2.7*stream));
+        float edge=strand*pow(abs(vUv.x*2.-1.),4.);
+        vec3 light=keyLight(),H=normalize(V+light);
+        float facing=max(0.,dot(N,V)),nl=.64+.36*max(0.,dot(N,light));
+        float th=dot(T,H);
+        float sheen=exp(-35.*(th-.11)*(th-.11))+.32*exp(-90.*(th+.16)*(th+.16));
+        vec3 color=vec3(.178,.165,.174)*(.77+.23*ribbons+.11*fibres-.17*edge)*nl;
+        vec3 rimH=normalize(V+normalize(vec3(.72,.55,-.89)));
+        float rimT=dot(T,rimH)-.07;
+        color+=vec3(.040,.044,.051)*exp(-24.*rimT*rimT)*max(0.,dot(N,edgeLight()));
+        color+=vec3(.075,.069,.068)*sheen*(.53+.47*ribbons)*(.6+.4*nl);
+        color+=studioReflection(reflect(-V,N),.47)*(.032+.058*pow(1.-facing,2.));
+        gl_FragColor=vec4(color,1.);
+      }`,{strand:{value:strand?1:0}});
   }
-  const hair=hairPaint(), strand=hairPaint(true);
-  const hairline=cloth('#211d24');
-  const domeY=6.447, domeH=.653, domeX=.465, domeZ=.456;
+  const hair=hairPaint(),strand=hairPaint(true),hairline=hair;
+  const domeY=6.447,domeH=.653,domeX=.461;
   function dome(a,p,lift=0) {
-    const sp=Math.sin(p), cp=Math.cos(p);
-    // An off-centre whorl leads the strips out of a shared root.
-    const brow=.057*smooth(.67,1.45,p)*Math.max(0,Math.cos(a))**1.3;
+    const sp=Math.sin(p),cp=Math.cos(p),c=Math.cos(a);
+    const brow=.052*smooth(.67,1.45,p)*Math.max(0,c)**1.3;
+    const radius=.493+.102*smooth(-.1,.92,-c);
     return vec((domeX+lift)*sp*Math.sin(a)-.037*cp**3,
-      domeY+(domeH+lift)*cp,-.036+(domeZ+lift-brow)*sp*Math.cos(a)-.012*cp);
+      domeY+(domeH+lift)*cp,-.069+(radius+lift-brow)*sp*c-.039*cp);
   }
   const capBottom=a=>6.43+.235*smooth(-.22,.88,Math.cos(a));
   const polar=y=>Math.acos(clamp((y-domeY)/domeH,-1,1));
-  add('hair-crown',surface(112,40,(u,v)=>{
-    const a=(u-.5)*TAU;
+  const curtainStart=1.66, curtainArc=TAU-2*curtainStart;
+  add('hair-crown',surface(64,36,(u,v)=>{
+    const a=mix(-curtainStart,curtainStart,u);
     return dome(a,mix(polar(capBottom(a)),.001,v));
-  },true),hair);
+  }),hair);
 
   // The back uses the same head ring at its top. Below the ears the whole
   // curtain gradually sweeps behind the shoulder caps and broadens at the hem.
   const curtain = table([
     [3.88,.529,-.575,-.708], [4.01,.552,-.526,-.656],
     [4.22,.579,-.479,-.603],[4.55,.595,-.430,-.552],[4.97,.585,-.399,-.527],
-    [5.36,.557,-.365,-.485],[5.66,.523,-.287,-.477],
-    [5.90,.493,-.174,-.481],[6.15,.473,-.085,-.491],[6.44,.465,-.034,-.492]
+    [5.36,.557,-.365,-.553],[5.66,.523,-.292,-.576],
+    [5.90,.493,-.224,-.605],[6.15,.473,-.148,-.644],[6.44,.461,-.069,-.659]
   ]);
-  const curtainStart=1.66, curtainArc=TAU-2*curtainStart;
   function backHair(u,v) {
     const a=curtainStart+u*curtainArc, s=Math.sin(a), c=Math.cos(a), crownY=capBottom(a);
-    const tip=3.906+.169*Math.abs(s)**3+.045*(.5+.5*Math.cos(12*TAU*u))+
-      .021*Math.sin(u*9*TAU+.4);
+    const scallop=Math.abs(Math.sin(9.5*Math.PI*u+.75*Math.sin(12.4*u)));
+    const tip=3.94+.20*Math.abs(s)**3+.14*scallop**2+.055*Math.sin(19.2*u+.4);
     const y=mix(tip,crownY,v), w=curtain(y,1), edge=curtain(y,2), rear=curtain(y,3);
     const groove=(.009*Math.cos(12*TAU*u+1.2*(1-v))+.005*Math.cos(19*TAU*u-.6))*
       (1-smooth(.77,1,v));
     const tuck=.026*(1-smooth(0,.14,v))*Math.abs(s);
     const p=vec((w+groove-tuck)*s,y,edge+(edge-rear+groove)*c);
-    return p.lerp(dome(a,polar(crownY)),smooth(.90,1,v));
+    return p.lerp(dome(a,polar(y)),smooth(6.15,6.42,y));
   }
-  add('long-straight-hair',surface(144,64,backHair),hair);
+  // Continuous meridians share both vertices and normals across the occiput.
+  // The front cap and the back fan meet at the two temple meridians.
+  add('long-straight-hair',surface(112,76,(u,v)=>{
+    const row=v*76;
+    if(row<=40)return backHair(u,row/40);
+    const a=curtainStart+u*curtainArc;
+    return dome(a,mix(polar(capBottom(a)),.001,(row-40)/36));
+  }),hair);
   // Overlapping tapered sections turn towards different points along the
   // blunt cut. They carry the same longitudinal grain all the way to the tip.
-  for (const [i,middle] of [.065,.145,.243,.365,.491,.609,.721,.833,.943].entries()) {
-    add('back-hair-section',surface(10,36,(u,v)=>{
-      const q=2*u-1, taper=.12+.88*smooth(0,.19,v);
-      const flow=.015*Math.sin(Math.PI*v+i*1.2)*(1-v);
-      const along=middle+flow+q*(.029+.006*Math.sin(i))*taper;
-      const p=backHair(along,v), a=curtainStart+along*curtainArc;
-      const relief=.003+.009*(1-q*q)*Math.sin(Math.PI*v);
-      p.x+=relief*Math.sin(a);p.z+=relief*Math.cos(a);
-      p.y-= (.047+.024*Math.sin(i*2.2))*(1-smooth(0,.20,v));
-      return p;
-    }),strand);
+  const backLocks=[];
+  for (const [i,middle] of [.028,.083,.143,.218,.285,.357,.424,.502,.581,.643,.719,.787,.862,.923,.971].entries()) {
+    const length=.055+.112*Math.sin(i*2.28)+.095*Math.cos(i*1.06);
+    const halfWidth=.033+.01*Math.cos(i*1.7);
+    const lock=(u,v)=>{
+      const q=2*u-1,root=smooth(0,.23,1-v),taper=(.028+.972*smooth(0,.28,v))*(.03+.97*root);
+      const flow=.018*Math.sin(Math.PI*v+i*.75)*(1-v);
+      const along=middle+flow+q*halfWidth*taper;
+      const p=backHair(along,v),a=curtainStart+along*curtainArc;
+      const lift=mix(-.003,.008+(.023+.017*Math.cos(i))*(1-q*q)*Math.sin(Math.PI*v)
+        +.023*(1-smooth(0,.25,v)),root);
+      p.x+=lift*Math.sin(a);p.z+=lift*Math.cos(a);
+      p.y-=length*(1-smooth(0,.53,v));return p;
+    };
+    const m=add('back-hair-section',surface(8,27,lock),strand);
+    backLocks.push({mesh:m,point:t=>lock(.5,1-t),middle});
   }
   for(const s of [-1,1]) {
     add('side-hair-return',surface(18,42,(u,v)=>{
       const p=backHair(s===1?0:1,v);
       const belowEar=bell(p.y,5.99,.22);
       const width=.006+(.083*smooth(5.50,5.84,p.y)+.116*belowEar)*(1-smooth(6.10,6.28,p.y));
-      p.x-=s*.052*u*(.35+.65*belowEar);
+      p.x-=s*.052*u*(.35+.65*belowEar)*(1-smooth(.84,1,v));
       p.z+=width*u;p.y-=.037*u*(1-v);return p;
     }),hair);
   }
   // The inner face returns into the nape. The small turn at the hem gives the
   // cut edge thickness without making it read as an extruded solid block.
-  add('hair-lining',surface(112,36,(u,v)=>{
+  add('hair-lining',surface(96,28,(u,v)=>{
     const p=backHair(u,v), a=curtainStart+u*curtainArc;
     const gather=smooth(0,.065,v)*(1-smooth(.82,1,v));
     p.x-=(.001+.042*gather)*Math.sin(a);
@@ -676,7 +658,7 @@ const character = (() => {
     const temporal=(u,v)=>{
       const a=side*(.90+.98*u-.27*Math.sin(Math.PI*v));
       const low=6.333+.103*smooth(.14,.72,u)-.048*smooth(.70,1,u);
-      const p=dome(a,mix(polar(low),.72,v),.006+.009*Math.sin(Math.PI*u));
+      const p=dome(a,mix(polar(low),.64+.13*u,v),mix(.006+.009*Math.sin(Math.PI*u),-.002,smooth(.70,1,v)));
       p.z-=.019*(1-v)**3;return p;
     };
     add('swept-hair-over-ear',surface(24,23,temporal),hair);
@@ -690,25 +672,33 @@ const character = (() => {
   }
   // Shorter temple pieces leave the bowl of the ear visible. The two longer
   // forelocks turn over the collar and then lie on the front of the jacket.
+  const freeLocks=[];
   function tress(name, guide, widths, side) {
     const path=new THREE.CatmullRomCurve3(guide.map(([x,y,z])=>vec(side*x,y,z)));
     const width=table(widths.map((w,i)=>[i/(widths.length-1),w]));
-    add(name,surface(18,56,(u,v)=>{
+    const mesh=add(name,surface(10,36,(u,v)=>{
       const t=1-v,p=path.getPoint(t),q=2*u-1;
       const tangent=path.getTangent(t);
       const facing=vec(side*.38,0,1).normalize();
       const across=vec().crossVectors(tangent,facing).normalize();
-      const w=width(t,1);
-      return p.addScaledVector(across,q*w)
-        .addScaledVector(facing,.013*(1-q*q)*Math.min(1,w/.04));
+      const w=width(t,1)*(.018+.982*smooth(0,.12,t));
+      p.addScaledVector(across,q*w).addScaledVector(facing,.013*(1-q*q)*Math.min(1,w/.04));
+      if(p.y>6.43){
+        const theta=polar(p.y),cp=Math.cos(theta);
+        const a=Math.atan2((p.x+.037*cp**3)/domeX,(p.z+.069+.039*cp)/.49);
+        const raised=.003+.006*(1-q*q);
+        p.lerp(dome(a,theta,raised),smooth(6.43,6.70,p.y));
+      }
+      return p;
     }),strand);
+    freeLocks.push({mesh,point:t=>path.getPoint(t)});
   }
   for (const s of [-1,1]) {
     const d=s>0?.019:0;
-    tress('temple-lock',[[.18,6.99,.166],[.323,6.82,.236],[.368,6.61,.247],
+    tress('temple-lock',[[.148,6.974,.117],[.323,6.82,.236],[.368,6.61,.247],
       [.384,6.42,.235],[.377,6.16,.217],[.360,5.95,.188],[.327,5.77+d,.159]],
       [.037,.060,.060,.053,.036,.017,.001],s);
-    tress('chest-length-lock',[[.304,6.91,.125],[.412,6.65,.155],[.429,6.32,.153],
+    tress('chest-length-lock',[[.265,6.90,.081],[.412,6.65,.155],[.429,6.32,.153],
       [.434,5.99,.174],[.459,5.73,.193],[.489,5.57,.277],
       [.529,5.39,.374],[.550,5.17+d,.405]],
       [.022,.036,.036,.034,.033,.035,.021,.001],s);
@@ -716,6 +706,12 @@ const character = (() => {
     tress('loose-side-strand',[[.377,6.80,-.124],[.462,6.46,-.142],[.485,6.02,-.210],
       [.533,5.65,-.321],[.605,5.11,-.392],[.635,4.65,-.406],[.584,4.19,-.445]],
       [.006,.009,.009,.008,.008,.006,.0007],s);
+    tress('temple-wisp',[[.32,6.76,.235],[.388,6.50,.246],[.400,6.23,.227],
+      [.397,5.98,.203],[.387,5.79,.204],[.365,5.62+d,.247]],
+      [.004,.011,.010,.008,.005,.0006],s);
+    tress('outer-fall-wisp',[[.39,6.57,-.29],[.477,6.22,-.27],[.518,5.90,-.27],
+      [.572,5.52,-.33],[.620,5.08,-.40],[.646,4.68,-.45],[.630,4.33+d,-.50]],
+      [.005,.011,.014,.014,.011,.007,.0007],s);
   }
   // Inset calligraphic part lines follow meridians out from the whorl.
   for (const a of [-2.74,-2.06,-1.53,-1.19,-.70,-.33,.25,.68,1.09,1.51,2.12,2.73]) {
@@ -731,7 +727,249 @@ const character = (() => {
     g.setAttribute('position',new THREE.Float32BufferAttribute(batch.pos,3));
     g.setAttribute('normal',new THREE.Float32BufferAttribute(batch.norm,3));
     g.setIndex(batch.idx);
+    g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(batch.pos.length/3*2),2));
     add(batch.name,g,mat);
+  }
+
+  // A small set of pinned guide chains carries the mass. Render vertices only
+  // interpolate their offsets once per displayed frame.
+  const guides=[],nodes=[];
+  function guide(sample,count,drag,stiffness,damping,inertia,travel,contact='') {
+    const first=nodes.length;
+    for(let j=0;j<=count;j++){
+      const rest=sample(j/count),axis=vec(),parent=nodes[first+j-1];
+      if(j)axis.subVectors(rest,parent.rest);
+      const length=axis.length();
+      if(j)axis.multiplyScalar(1/length);
+      nodes.push({rest,p:rest.clone(),prev:rest.clone(),axis,length,
+        radius:travel*(j/count)**.78,azimuth:Math.atan2(rest.x,rest.z)});
+    }
+    const g={first,count,drag,stiffness,damping,inertia,contact};
+    guides.push(g);return g;
+  }
+  const backGuides=Array.from({length:13},(_,i)=>
+    guide(t=>backHair(i/12,1-t),5,1.12,34,4.7,.80,.41,'back'));
+  const hemGuides=Array.from({length:17},(_,i)=>
+    guide(t=>coatPoint(i/16,mix(.34,0,t)),3,.70,85,5.3,.45,.13,'hem'));
+  const armGuides=[-1,1].map(s=>guide(t=>{
+    const h=mix(5.63,3.39,t),y=h;
+    return vec(s*arm(y,1),h,arm(y,2));
+  },3,.16,53,6.8,.55,.16,'arm'));
+  const tailGuides=[-1,1].map(s=>guide(t=>{
+    const x=s*mix(.031,.132,t),y=mix(5.63,5.365,t);
+    return vec(x,y,front(x,y)+.056);
+  },3,1.85,77,4.9,.75,.090,'bow'));
+  const loopGuides=[-1,1].map(s=>guide(t=>{
+    const x=s*(.031+.197*t),y=5.64+.020*t;
+    return vec(x,y,front(x,y)+.055);
+  },2,1.05,110,5.6,.55,.061,'bow'));
+  const freeGuides=new Map();
+  for(const {mesh,point} of freeLocks){
+    let first=0;while(first<.8 && point(first).y>6.40)first+=.02;
+    freeGuides.set(mesh,guide(t=>point(mix(first,1,t)),4,.88,56,4.9,.60,.23,'lock'));
+  }
+  for(const {mesh,point,middle} of backLocks)
+    freeGuides.set(mesh,guide(point,5,1.14+.13*Math.cos(middle*24),34,4.7,.81,.41,'back'));
+  const spine=guide(t=>vec(0,4.06+1.62*t,.057*t),1,.125,148,10,.48,.055);
+  const armNames=new Set(['blazer-sleeve','sleeve-button','shirt-cuff','cuff-facing',
+    'hand-palm','finger','thumb','nail-plate']);
+  const backNames=new Set(['long-straight-hair','hair-lining','side-hair-return']);
+  const ribbonNames=new Set(['silk-bow-loop','ribbon-return','ribbon-tail']);
+
+  function bindGeometry(mesh) {
+    const geo=mesh.geometry,p=geo.attributes.position,uv=geo.attributes.uv,name=mesh.name;
+    const armPiece=armNames.has(name),back=backNames.has(name),free=freeGuides.get(mesh);
+    const ids=new Uint16Array(p.count*4),weights=new Float32Array(ids.length),spineWeight=new Float32Array(p.count);
+    let deforms=false;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i),side=Number(x>=0);
+      spineWeight[i]=armPiece||back||free?1:smooth(4.04,5.49,y);
+      let g,h,blend=0,t;
+      if(free)g=free;
+      else if(armPiece){
+        g=armGuides[side];
+        if(name==='hand-palm'||name==='finger'||name==='thumb'||name==='nail-plate')t=g.count;
+      }
+      else if(ribbonNames.has(name)){
+        g=name==='ribbon-tail'?tailGuides[side]:loopGuides[side];
+        if(name!=='ribbon-tail')t=clamp((Math.abs(x)-.031)/.197,0,1)*g.count;
+      }else if(back||y<4.32){
+        let u;
+        if(back)u=name==='side-hair-return'?(side?0:1):uv.getX(i);
+        else{
+          const mid=(jacket(y,2)+jacket(y,3))/2;
+          const a=Math.atan2(x/jacket(y,1),(z-mid)/(jacket(y,2)-mid));
+          u=(a<0?a+TAU:a)/TAU;
+        }
+        const ring=back?backGuides:hemGuides,sector=clamp(u,0,1)*(ring.length-1);
+        const k=Math.min(ring.length-2,Math.floor(sector));
+        g=ring[k];h=ring[k+1];blend=sector-k;
+      }
+      if(!g)continue;
+      deforms=true;
+      const bind=(guide,slot,w)=>{
+        let q=t;
+        if(q===undefined){
+          let j=0;
+          while(j<guide.count-1 && y<nodes[guide.first+j+1].rest.y)j++;
+          const y0=nodes[guide.first+j].rest.y,y1=nodes[guide.first+j+1].rest.y;
+          q=j+clamp((y0-y)/(y0-y1),0,1);
+        }
+        const k=Math.min(guide.count-1,Math.floor(q)),v=q-k;
+        ids[4*i+slot]=guide.first+k;ids[4*i+slot+1]=guide.first+k+1;
+        weights[4*i+slot]=w*(1-v);weights[4*i+slot+1]=w*v;
+      };
+      bind(g,0,1-blend);
+      if(h)bind(h,2,blend);
+    }
+    p.setUsage(THREE.DynamicDrawUsage);
+    geo.attributes.normal.setUsage(THREE.DynamicDrawUsage);
+    geo.computeBoundingSphere();
+    geo.computeBoundingBox();
+    return {geo,ids,weights,spineWeight,deforms,restNormal:geo.attributes.normal.array.slice(),
+      rigid:spineWeight.every(w=>w===1)&&(!deforms||['hand-palm','finger','thumb','nail-plate'].includes(name))};
+  }
+  const bindings=meshes.map(bindGeometry),offset=new Float32Array(nodes.length*3);
+  const inverse=new THREE.Quaternion(),axisUp=vec(),wind=vec(),delta=vec(),air=vec();
+  const turnMatrix=new THREE.Matrix4(),spinCenter=vec(0,hipLandmark,dressCenterZ);
+  const posture=new THREE.Euler(),postureMatrix=new THREE.Matrix4();
+  let twist=0,twistSpeed=0,awake=0,dirty=false;
+
+  function collideGuide(node,contact) {
+    const {p,rest}=node;
+    if((contact==='lock'||contact==='back') && p.y>=3.39 && p.y<=5.64){
+      const dx=(Math.abs(p.x)-arm(p.y,1))/arm(p.y,3);
+      if(Math.abs(dx)<1){
+        const dz=arm(p.y,4)*Math.sqrt(1-dx*dx),center=arm(p.y,2);
+        if(rest.z<center)p.z=Math.min(p.z,Math.max(rest.z,center-dz-.010));
+        else p.z=Math.max(p.z,Math.min(rest.z,center+dz+.010));
+      }
+    }
+    if(contact==='hem'){
+      const radius=Math.hypot(rest.x,rest.z),nx=rest.x/radius,nz=rest.z/radius;
+      const inside=(rest.x-p.x)*nx+(rest.z-p.z)*nz-.006;
+      if(inside>0){p.x+=nx*inside;p.z+=nz*inside;}
+    }else if(contact==='arm'){
+      const side=Math.sign(rest.x);p.x=side*Math.max(side*p.x,Math.abs(rest.x)-.074);
+    }else if(p.y>=3.55 && p.y<5.79 && Math.abs(p.x)<jacket(p.y,1)){
+      const side=p.x/jacket(p.y,1),c=Math.sqrt(Math.max(0,1-side*side));
+      const f=jacket(p.y,2),b=jacket(p.y,3);
+      if(contact==='back'||(contact==='lock'&&rest.z<0)){
+        const ease=.185*(1-smooth(3.91,4.18,p.y))*c*(2*side*c)**2;
+        const shell=(f+b-(f-b)*c)/2-ease;
+        // The base pattern already follows the shoulders. Preserve its fitted
+        // ease on the inside layers when contact projects the guide outward.
+        p.z=Math.min(p.z,Math.max(rest.z,shell-.024));
+      }else if(contact==='lock'||contact==='bow'){
+        p.z=Math.max(p.z,Math.min(rest.z,front(p.x,p.y)+.018));
+      }
+    }
+  }
+  function step(dt,windTime,windStrength,turn=0){
+    if(!(dt>0))return;
+    const powered=windStrength>0 && windTime%2<1.24;
+    if(powered||turn)awake=4;
+    if(!awake)return;
+    inverse.copy(body.quaternion).invert();
+    axisUp.set(0,1,0).applyQuaternion(inverse);
+    const direction=gustHeading(Math.floor(windTime/2))-standYaw;
+    wind.set(Math.cos(direction),0,Math.sin(direction)).applyQuaternion(inverse);
+    // Re-express both position samples as the wearer turns beneath them.
+    for(const g of guides){
+      const damping=Math.exp(-g.damping*dt);
+      if(turn)turnMatrix.makeRotationAxis(axisUp,turn*g.inertia);
+      for(let j=1;j<=g.count;j++){
+        const n=nodes[g.first+j],parent=nodes[g.first+j-1],{p,prev,rest}=n;
+        if(turn){
+          p.sub(spinCenter).applyMatrix4(turnMatrix).add(spinCenter);
+          prev.sub(spinCenter).applyMatrix4(turnMatrix).add(spinCenter);
+        }
+        const along=wind.x*rest.x+wind.z*rest.z,radial=Math.hypot(rest.x,rest.z);
+        const speed=powered?gustSpeed(windTime,windStrength,.09*(along+1.25),
+          .81-.19*along/Math.max(.01,radial),n.azimuth):0;
+        delta.subVectors(p,prev);
+        air.copy(wind).multiplyScalar(speed).addScaledVector(delta,-1/dt);
+        const drag=g.drag*air.length();
+        air.multiplyScalar(drag/(1+dt*drag));
+        // At rest the shape of a cut panel or combed lock balances transverse
+        // gravity through bending. Its remaining load acts along the bind link.
+        air.addScaledVector(n.axis,-9.80665/.20*axisUp.dot(n.axis));
+        prev.copy(p);
+        p.addScaledVector(delta,damping).addScaledVector(air,dt*dt);
+        p.addScaledVector(delta.subVectors(rest,prev),g.stiffness*dt*dt);
+        delta.subVectors(p,parent.p).setLength(n.length);
+        p.copy(parent.p).add(delta);
+        delta.subVectors(p,rest).clampLength(0,n.radius);
+        p.copy(rest).add(delta);
+        if(g.contact)collideGuide(n,g.contact);
+      }
+    }
+    twist+=turn*.53;
+    twistSpeed+=(-69*twist-8*twistSpeed)*dt;
+    twist=clamp(twist+twistSpeed*dt,-.122,.122);
+    awake=Math.max(0,awake-dt);dirty=true;
+    if(!awake)resetMotion();
+  }
+
+  function updateNormals(geometry){
+    const p=geometry.attributes.position.array,n=geometry.attributes.normal.array,idx=geometry.index.array;
+    n.fill(0);
+    for(let f=0;f<idx.length;f+=3){
+      const a=3*idx[f],b=3*idx[f+1],c=3*idx[f+2];
+      const bx=p[b]-p[a],by=p[b+1]-p[a+1],bz=p[b+2]-p[a+2];
+      const cx=p[c]-p[a],cy=p[c+1]-p[a+1],cz=p[c+2]-p[a+2];
+      const x=by*cz-bz*cy,y=bz*cx-bx*cz,z=bx*cy-by*cx;
+      n[a]+=x;n[a+1]+=y;n[a+2]+=z;n[b]+=x;n[b+1]+=y;n[b+2]+=z;n[c]+=x;n[c+1]+=y;n[c+2]+=z;
+    }
+    for(let i=0;i<n.length;i+=3){
+      const x=n[i],y=n[i+1],z=n[i+2],inv=1/(Math.sqrt(x*x+y*y+z*z)||1);
+      n[i]=x*inv;n[i+1]=y*inv;n[i+2]=z*inv;
+    }
+    if(geometry.userData.seam)closeNormalSeam(geometry,...geometry.userData.seam);
+  }
+  function flush(){
+    if(!dirty)return;
+    for(let i=0;i<nodes.length;i++)
+      delta.subVectors(nodes[i].p,nodes[i].rest).toArray(offset,3*i);
+    const chest=nodes[spine.first+1];
+    posture.set((chest.p.z-chest.rest.z)/1.62,twist,-(chest.p.x-chest.rest.x)/1.62);
+    const m=postureMatrix.makeRotationFromEuler(posture).elements;
+    for(const binding of bindings){
+      const {geo,ids,weights,spineWeight,deforms,restNormal,rigid}=binding;
+      let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
+      const pos=geo.attributes.position.array,rest=geo.attributes.bindPoint.array,norm=geo.attributes.normal.array;
+      for(let i=0,k=0;i<spineWeight.length;i++,k+=3){
+        let x=rest[k],y=rest[k+1]-4.06,z=rest[k+2];
+        if(deforms){
+          for(let j=4*i;j<4*i+4;j++){
+            const at=ids[j]*3,w=weights[j];
+            x+=offset[at]*w;y+=offset[at+1]*w;z+=offset[at+2]*w;
+          }
+        }
+        const w=spineWeight[i],fixed=1-w;
+        pos[k]=fixed*x+w*(m[0]*x+m[4]*y+m[8]*z);
+        pos[k+1]=4.06+fixed*y+w*(m[1]*x+m[5]*y+m[9]*z);
+        pos[k+2]=fixed*z+w*(m[2]*x+m[6]*y+m[10]*z);
+        minX=Math.min(minX,pos[k]);minY=Math.min(minY,pos[k+1]);minZ=Math.min(minZ,pos[k+2]);
+        maxX=Math.max(maxX,pos[k]);maxY=Math.max(maxY,pos[k+1]);maxZ=Math.max(maxZ,pos[k+2]);
+        if(rigid){
+          const a=restNormal[k],b=restNormal[k+1],c=restNormal[k+2];
+          norm[k]=m[0]*a+m[4]*b+m[8]*c;
+          norm[k+1]=m[1]*a+m[5]*b+m[9]*c;
+          norm[k+2]=m[2]*a+m[6]*b+m[10]*c;
+        }
+      }
+      if(!rigid)updateNormals(geo);
+      geo.attributes.position.needsUpdate=true;geo.attributes.normal.needsUpdate=true;
+      geo.boundingBox.min.set(minX,minY,minZ);geo.boundingBox.max.set(maxX,maxY,maxZ);
+      geo.boundingBox.getBoundingSphere(geo.boundingSphere);
+    }
+    dirty=false;
+  }
+  function resetMotion(){
+    for(const n of nodes){n.p.copy(n.rest);n.prev.copy(n.rest);}
+    twist=twistSpeed=awake=0;dirty=true;
+    flush();
   }
 
   function syncOutfit() {
@@ -743,5 +981,5 @@ const character = (() => {
     pocket.color.copy(coat.color).multiplyScalar(1.06);
     coatInk.color.copy(coat.color).multiplyScalar(.46);
   }
-  return {group,meshes,syncOutfit,top:7.10,bottom:-1.49};
+  return {group,meshes,syncOutfit,step,flush,resetMotion,top:7.10,bottom:-1.49};
 })();
