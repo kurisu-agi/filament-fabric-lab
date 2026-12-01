@@ -1,54 +1,20 @@
 'use strict';
 
-// The approved design is a 24-year-old adult. All geometry is generated locally.
+// Dimensions are in the cloth lab's body space. The face chart is a frontal
+// orthographic drawing. The nose, lips, jaw and orbit also have a side profile.
 const character = (() => {
   const group = new THREE.Group();
   group.name = 'adult-character';
   group.userData.age = 24;
   body.add(group);
   const meshes = [];
-  const weave = document.createElement('canvas'); weave.width = weave.height = 128;
-  const weavePen = weave.getContext('2d'), threads = weavePen.createImageData(128,128);
-  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
-    const value=225+12*Math.sin(x*Math.PI/2)+8*Math.sin(y*Math.PI/2)+4*Math.sin(x*17+y*31);
-    const at=(y*128+x)*4; threads.data.set([value,value,value,255],at);
-  }
-  weavePen.putImageData(threads,0,0);
-  const textile = new THREE.CanvasTexture(weave);
-  textile.wrapS=textile.wrapT=THREE.RepeatWrapping; textile.repeat.set(8,10);
-  const cloth = color => new THREE.MeshStandardMaterial({color,roughness:.87,bumpMap:textile,bumpScale:.002,side:THREE.DoubleSide});
-  const skin = new THREE.MeshStandardMaterial({color:'#e8c4b2',roughness:.83});
-  const coat = cloth('#303139'), lapel = cloth('#393b46'), shirt = cloth('#f4f2ed');
-  const burgundy = cloth('#742c43'), seam = cloth('#242530');
-  const nail = new THREE.MeshStandardMaterial({color:'#dbb7a6',roughness:.64});
-  const collarFold = cloth('#b9b5af');
-  const button = new THREE.MeshStandardMaterial({color:'#3b3945',roughness:.48,metalness:.15});
-  const hair = new THREE.ShaderMaterial({
-    side:THREE.DoubleSide,
-    uniforms:{base:{value:new THREE.Color('#24222c')}},
-    vertexShader:`varying vec3 N,P; varying vec2 chart;
-      void main(){N=normalize(mat3(modelMatrix)*normal);P=(modelMatrix*vec4(position,1.)).xyz;chart=uv;gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);}`,
-    fragmentShader:`uniform vec3 base; varying vec3 N,P; varying vec2 chart;
-      void main(){
-        vec3 n=normalize(N),L=normalize(vec3(-.6,.8,1.)),V=normalize(cameraPosition-P);
-        if(!gl_FrontFacing)n=-n;
-        float diffuse=.63+.37*max(0.,dot(n,L));
-        float fiber=.94+.06*sin(chart.x*380.);
-        float sheen=pow(max(0.,dot(reflect(-L,n),V)),28.);
-        float ribbon=exp(-pow((P.y-6.83)/.085,2.))*.009+exp(-pow((P.y-6.0)/.24,2.))*.003;
-        vec3 color=base*diffuse*fiber+vec3(.80,.77,.95)*(sheen*.016+ribbon*max(0.,n.z));
-        color+=vec3(.009,.012,.020)*pow(1.-abs(dot(n,V)),3.);
-        gl_FragColor=vec4(color,1.);
-        #include <colorspace_fragment>
-      }`
-  });
-  const outlineMaterial = new THREE.ShaderMaterial({
-    side:THREE.BackSide,
-    vertexShader:`void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position+normal*.005,1.);}`,
-    fragmentShader:`void main(){gl_FragColor=vec4(.008,.007,.012,1.);
-      #include <colorspace_fragment>
-    }`
-  });
+  const vec = (x, y, z) => new THREE.Vector3(x, y, z);
+  const mix = THREE.MathUtils.lerp;
+  const bell = (x, center, width) => Math.exp(-((x - center) ** 2) / (width * width));
+  const table = rows => {
+    const slopes = curveSlopes(rows);
+    return (y, column) => sampleCurve(rows, slopes, y, column);
+  };
 
   function add(name, geometry, material) {
     const mesh = new THREE.Mesh(geometry, material);
@@ -58,235 +24,724 @@ const character = (() => {
     meshes.push(mesh);
     return mesh;
   }
-  function ellipsoid(name, center, scale, material) {
-    const geometry = new THREE.SphereGeometry(1, 32, 24);
-    geometry.scale(...scale);
-    geometry.translate(...center);
-    return add(name, geometry, material);
-  }
-  function curve(name, points, radius, material) {
-    return add(name, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 24, radius, 6, false), material);
-  }
-  function outline(mesh) {
-    const line = new THREE.Mesh(mesh.geometry,outlineMaterial);
-    line.name=mesh.name+'-outline'; group.add(line);
-  }
-  const sections = [
-    [3.86, .66, .45, -.38], [4.06, .64, .46, -.34], [4.36, .58, .46, -.31],
-    [4.65, .61, .49, -.32], [4.98, .70, .51, -.34], [5.26, .78, .44, -.34],
-    [5.49, .80, .33, -.30], [5.59, .63, .24, -.24], [5.70, .21, .18, -.17]
-  ];
-  const tangents = curveSlopes(sections);
-  function section(y, k) { return sampleCurve(sections, tangents, y, k); }
-  function frontAt(x, y, ease = .018) {
-    const front = section(y, 2), back = section(y, 3), w = section(y, 1);
-    return (front + back) / 2 + (front - back) / 2 * Math.sqrt(Math.max(0, 1 - (x / w) ** 2)) + ease;
-  }
-  function frontPatch(name, xy, material, ease = .024) {
-    const points = xy.map(([x, y]) => new THREE.Vector2(x, y));
-    const triangles = THREE.ShapeUtils.triangulateShape(points, []), positions = [], normals = [], uv = [];
-    const divisions = 10;
-    function vertex(a, b, c, i, j) {
-      const x = a.x + (b.x - a.x) * i / divisions + (c.x - a.x) * j / divisions;
-      const y = a.y + (b.y - a.y) * i / divisions + (c.y - a.y) * j / divisions;
-      positions.push(x, y, frontAt(x, y, ease));
-      const n=new THREE.Vector3(frontAt(x-.001,y)-frontAt(x+.001,y),frontAt(x,y-.001)-frontAt(x,y+.001),.002).normalize();
-      normals.push(n.x,n.y,n.z); uv.push(x,y);
-    }
-    for (const ids of triangles) {
-      const [a, b, c] = ids.map(i => points[i]);
-      for (let i = 0; i < divisions; i++) for (let j = 0; j < divisions - i; j++) {
-        vertex(a, b, c, i, j); vertex(a, b, c, i + 1, j); vertex(a, b, c, i, j + 1);
-        if (i + j < divisions - 1) {
-          vertex(a, b, c, i + 1, j); vertex(a, b, c, i + 1, j + 1); vertex(a, b, c, i, j + 1);
-        }
+
+  // Open pattern pieces keep their own edge normals. Only a closed ring has a
+  // duplicate vertex at its seam and needs the seam normals averaged.
+  function surface(cols, rows, point, closed = false) {
+    const pos = [], uv = [], idx = [];
+    for (let j = 0; j <= rows; j++) {
+      for (let i = 0; i <= cols; i++) {
+        const p = point(i / cols, j / rows);
+        pos.push(p.x, p.y, p.z);
+        uv.push(i / cols, j / rows);
       }
     }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
-    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-    return add(name, geometry, material);
-  }
-  const blazer=add('tailored-blazer', grid(96, 64, (u, v) => {
-    const a = (u - .5) * TAU, y = 3.86 + v * 1.84;
-    const front = section(y, 2), back = section(y, 3);
-    const split = .07 * Math.exp(-((Math.sin(a) / .10) ** 2)) * Math.max(0, Math.cos(a)) * (1 - smooth(0, .14, v));
-    const dart=.005*Math.sin(y*32+a*3)*Math.exp(-Math.pow((y-4.32)/.22,2));
-    const neckline=.08*Math.max(0,Math.cos(a))*smooth(.80,1,v);
-    return new THREE.Vector3(section(y, 1) * Math.sin(a), y + split-neckline, (front + back) / 2 + ((front - back) / 2+dart) * Math.cos(a));
-  }), coat);
-  outline(blazer);
-  ellipsoid('neck', [0, 5.79, -.015], [.145, .30, .14], skin);
-  frontPatch('white-shirt', [[-.17, 5.68], [-.32, 5.43], [0, 4.49], [.32, 5.43], [.17, 5.68]], shirt, .028);
-  for (const side of [-1, 1]) {
-    frontPatch('blazer-lapel', [[side * .21, 5.67], [side * .49, 5.45], [side * .37, 5.23], [side * .43, 5.16], [0, 4.47], [side * .25, 5.36]], lapel, .045);
-    curve('lapel-stitch', [[side * .46, 5.43], [side * .34, 5.24], [side * .39, 5.16], [.015 * side, 4.52]].map(([x, y]) => [x, y, frontAt(x, y, .051)]), .003, seam);
-    frontPatch('shirt-collar', [[side * .15, 5.77], [side * .29, 5.54], [side * .16, 5.38], [side*.015, 5.57]], shirt, .070);
-    curve('collar-fold',[[side*.15,5.75],[side*.27,5.54],[side*.16,5.40]].map(([x,y])=>[x,y,frontAt(x,y,.074)]),.0025,collarFold);
-    frontPatch('pocket-flap', [[side * .21, 4.19], [side * .52, 4.22], [side * .52, 4.12], [side * .22, 4.09]], lapel, .040);
-    add('bow-loop',grid(20,28,(u,v)=>{
-      const x=side*(.03+.24*v),y=5.47+(u-.5)*(.08+.16*v);
-      return new THREE.Vector3(x,y,frontAt(x,y,.10+.05*Math.sin(v*Math.PI)*(1-(2*u-1)**2)));
-    }),burgundy);
-    frontPatch('bow-tail', [[side * .025, 5.44], [side * .14, 5.40], [side * .15, 5.20], [side * .065, 5.26]], burgundy, .078);
-    curve('tailoring-dart',[[side*.27,5.06],[side*.23,4.65],[side*.30,4.29]].map(([x,y])=>[x,y,frontAt(x,y,.012)]),.0025,seam);
-    curve('pocket-welt',[[side*.22,4.20],[side*.37,4.22],[side*.51,4.23]].map(([x,y])=>[x,y,frontAt(x,y,.045)]),.0035,seam);
-  }
-  ellipsoid('bow-knot', [0, 5.47, frontAt(0, 5.47, .12)], [.055, .065, .035], burgundy);
-  curve('shirt-placket', [[0, 5.34], [0, 5.08], [0, 4.80]].map(([x, y]) => [x, y, frontAt(x, y, .038)]), .005, shirt);
-  for (const y of [5.27, 5.06, 4.85]) ellipsoid('shirt-button', [0, y, frontAt(0, y, .044)], [.015, .015, .008], shirt);
-  for (const y of [4.48, 4.10]) {
-    const z=frontAt(.015,y,.046);
-    ellipsoid('blazer-button',[.015,y,z],[.035,.035,.012],button);
-    const rim=add('button-rim',new THREE.TorusGeometry(.028,.003,6,24),button);rim.position.set(.015,y,z+.012);
-    for(const dx of [-.008,.008])for(const dy of [-.008,.008])ellipsoid('button-hole',[.015+dx,y+dy,z+.013],[.003,.003,.0015],seam);
-  }
-  curve('front-seam', [[.015, 4.43], [.015, 4.23], [.015, 4.01]].map(([x, y]) => [x, y, frontAt(x, y, .028)]), .006, seam);
-
-  function sleeve(side) {
-    const path = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * .62, 5.34, -.025), new THREE.Vector3(side * .87, 5.10, .005),
-      new THREE.Vector3(side * 1.04, 4.60, .025), new THREE.Vector3(side * 1.13, 3.97, .065)
-    ]);
-    const sleeveMesh=add('blazer-sleeve', grid(40, 64, (u, v) => {
-      const p = path.getPoint(v), t = path.getTangent(v).normalize();
-      const n = new THREE.Vector3(-t.y, t.x, 0).normalize(), b = new THREE.Vector3().crossVectors(n, t);
-      const a = u * TAU, radius = THREE.MathUtils.lerp(.19,.235-.10*v,smooth(0,.14,v)) + .006 * Math.sin(v * 28) * Math.exp(-(((v - .55) / .12) ** 2));
-      return p.addScaledVector(n, Math.sin(a) * radius).addScaledVector(b, Math.cos(a) * radius * .88);
-    }), coat);
-    outline(sleeveMesh);
-    ellipsoid('shirt-cuff', [side * 1.135, 3.955, .065], [.128, .070, .12], shirt);
-    ellipsoid('hand-palm', [side * 1.16, 3.78, .075], [.098, .16, .067], skin);
-    for (let i = 0; i < 4; i++) {
-      const x = side * (1.16 + (i - 1.5) * .048), length = [.18, .235, .22, .17][i];
-      curve('finger', [[x, 3.70, .075], [x + side * .010, 3.57, .08], [x + side * .013, 3.62 - length, .12]], .026, skin);
-      ellipsoid('fingertip', [x + side * .013, 3.62 - length, .12], [.026, .029, .026], skin);
-      ellipsoid('fingernail',[x+side*.013,3.66-length,.140],[.015,.026,.006],nail);
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const k = j * (cols + 1) + i, next = k + cols + 1;
+      idx.push(k, k + 1, next + 1, k, next + 1, next);
     }
-    curve('thumb', [[side * 1.075, 3.84, .10], [side * 1.02, 3.73, .16], [side * 1.045, 3.63, .18]], .038, skin);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    if (closed) {
+      const n = g.attributes.normal, a = vec(), b = vec();
+      for (let j = 0; j <= rows; j++) {
+        const left = j * (cols + 1), right = left + cols;
+        a.fromBufferAttribute(n, left).add(b.fromBufferAttribute(n, right)).normalize();
+        n.setXYZ(left, a.x, a.y, a.z);
+        n.setXYZ(right, a.x, a.y, a.z);
+      }
+    }
+    return g;
   }
-  sleeve(-1);
-  sleeve(1);
 
-  function faceTexture() {
+  function oval(name, center, radii, mat, tilt = 0) {
+    const g = new THREE.SphereGeometry(1, 22, 14);
+    g.scale(...radii);
+    g.rotateZ(tilt);
+    g.translate(...center);
+    return add(name, g, mat);
+  }
+
+  // All the small ink and piping marks of one material share a draw call.
+  const strokes = new Map();
+  function stroke(name, pts, radius, mat) {
+    if (!strokes.has(mat)) strokes.set(mat, {name, pos: [], norm: [], idx: []});
+    const batch = strokes.get(mat);
+    const path = new THREE.CatmullRomCurve3(pts.map(p => vec(...p)));
+    const g = new THREE.TubeGeometry(path, Math.max(6, pts.length * 4), radius, 5, false);
+    const start = batch.pos.length / 3;
+    batch.pos.push(...g.attributes.position.array);
+    batch.norm.push(...g.attributes.normal.array);
+    for (const i of g.index.array) batch.idx.push(i + start);
+    g.dispose();
+  }
+
+  const vertexShader = `
+    varying vec3 N, P;
+    varying vec2 chart;
+    void main() {
+      N = normal;
+      P = position;
+      chart = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+    }`;
+  const inputs = 'varying vec3 N, P; varying vec2 chart; uniform vec3 tint;';
+  function paint(value, fragment, uniforms = {}) {
+    const color = new THREE.Color(value);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, uniforms: {tint: {value: color}, ...uniforms}, vertexShader,
+      fragmentShader: inputs + '\n' + fragment + `
+        void main() {
+          gl_FragColor = vec4(pigment(), 1.);
+          #include <colorspace_fragment>
+        }`
+    });
+    mat.color = color;
+    return mat;
+  }
+  const diffuse = `
+    float key(vec3 n) { return dot(normalize(n), normalize(vec3(-.52,.74,.86))); }
+    float shade(float k) {
+      return .70 + .12*smoothstep(-.33,-.25,k) + .10*smoothstep(.10,.19,k) + .12*max(0.,k);
+    }`;
+  const cloth = value => paint(value, diffuse + `
+    vec3 pigment() {
+      vec3 n=normalize(gl_FrontFacing ? N : -N);
+      float k=key(n);
+      float light=.80*shade(k)+.32*max(0.,k)+.035*n.y;
+      return tint*vec3(.98,.95,1.055)*light+vec3(.007,.0055,.009)*light;
+    }`);
+  const skin = paint('#ffe0cd', diffuse + `
+    vec3 pigment() {
+      float k = key(gl_FrontFacing ? N : -N);
+      float underJaw = smoothstep(5.84,6.02,P.y)*step(abs(P.x),.202)*step(5.68,P.y);
+      return tint * mix(vec3(1.),vec3(.83,.68,.61),underJaw)
+          * mix(vec3(.69,.54,.49), vec3(1.01,.99,.97),
+                        .50*smoothstep(-.45,-.30,k)+.50*smoothstep(-.06,.35,k));
+    }`);
+  const coat = cloth('#303039'), lapel = cloth('#373541'), pocket = cloth('#363540');
+  const shirt = cloth('#f6f3f8'), shirtShade = cloth('#d2cdd5');
+  const silk = cloth('#79293e'), silkShadow = cloth('#551f30');
+  const foldedSilk = paint('#782c42', diffuse + `
+    vec3 pigment() {
+      float u=chart.x, v=chart.y;
+      float furrow=(1.-smoothstep(.0,.075,abs(v-(.53+.08*sin(u*4.)))/(.25+.9*u)));
+      float fold=.17*sin((v*2.6+.35*u)*6.283)*sin(3.14*u);
+      return tint*(shade(key(gl_FrontFacing ? N : -N)) + fold - .30*furrow*(1.-u))
+           + vec3(.009,.003,.005)*sin(3.14*u);
+    }`);
+  const coatInk = cloth('#16161b'), hardButton = cloth('#444148');
+  const nail = cloth('#f5c9b8');
+  const earShadow = cloth('#de9d85'), earInk = cloth('#ad7463');
+
+  // End below the waistband. The gently squared hip section clears the skirt
+  // pleats, while the centre-front quarters round up towards the fastening.
+  const jacket = table([
+    [3.55,.950,.540,-.757], [3.70,.904,.523,-.716], [3.88,.820,.504,-.620],
+    [4.07,.721,.487,-.430], [4.30,.627,.455,-.357], [4.47,.614,.454,-.349],
+    [4.65,.634,.486,-.351], [4.92,.682,.530,-.365], [5.13,.722,.527,-.372],
+    [5.32,.744,.452,-.364], [5.48,.736,.366,-.325], [5.59,.704,.292,-.274],
+    [5.66,.633,.238,-.235], [5.71,.480,.193,-.216], [5.77,.271,.159,-.171],
+    [5.805,.176,.130,-.151]
+  ]);
+  function chestEase(x,y) {
+    return .034*bell(Math.abs(x),.29,.18)*bell(y,5.03,.23)
+      -.011*bell(x,0,.11)*bell(y,5.06,.24);
+  }
+  function front(x, y) {
+    const w = jacket(y, 1), f = jacket(y, 2), b = jacket(y, 3);
+    const c = Math.sqrt(Math.max(0, 1 - (x / w) ** 2));
+    return (f+b)/2 + (f-b)/2 * c ** .86 + chestEase(x,y)*c;
+  }
+  const baseY = 3.55, collarY = 5.805;
+  const opening = table([[3.55,.017],[4.67,.017],[4.78,.030],[5.05,.135],
+    [5.34,.240],[5.55,.268],[5.70,.213],[5.805,.155]]);
+  function coatPoint(u, v) {
+    const level = mix(baseY, collarY, v);
+    const limit = Math.asin(Math.min(.97, opening(level, 1) / jacket(level, 1)));
+    const a = mix(limit, TAU-limit, u);
+    const hem = .173 * bell(Math.min(a, TAU-a), 0, .125)
+              + .035 * Math.abs(Math.sin(a)) ** 3;
+    const y = level + hem * (1-smooth(0,.23,v));
+    const w = jacket(y,1), f = jacket(y,2), b = jacket(y,3), c = Math.cos(a);
+    // The joined thigh roots make the rear of the skirt fuller on the
+    // diagonals than an ellipse, especially immediately below the belt.
+    const hip = (1-smooth(3.91,4.18,y))*Math.max(0,-c);
+    const z = (f+b)/2 + (f-b)/2 * (c > 0 ? c ** .86 : c)
+      - .185*hip*Math.sin(2*a)**2 + chestEase(w*Math.sin(a),y)*Math.max(0,c);
+    return vec(w*Math.sin(a), y, z);
+  }
+  add('tailored-blazer', surface(96, 54, coatPoint), coat);
+  for (const edge of [0,1]) {
+    add('front-facing',surface(3,54,(u,v)=>{
+      const p=coatPoint(edge,v);
+      p.z-=.026*(1-u);p.x+=(edge===0?1:-1)*.003*(1-u);return p;
+    }),lapel);
+  }
+
+  // A curved insert or facing sampled through ordered horizontal stations.
+  // Each station is [height, left edge, right edge].
+  function panel(name, rows, side, mat, offset, bulge = 0) {
+    const get = table(rows), lo = rows[0][0], hi = rows[rows.length - 1][0];
+    return add(name, surface(12, 40, (u,v) => {
+      const y = mix(lo, hi, v), x = side * mix(get(y,1),get(y,2),u);
+      return vec(x,y,front(x,y) + offset + bulge * Math.sin(Math.PI*u));
+    }), mat);
+  }
+
+  function bandPoint(a,v) {
+    const c=Math.cos(a);
+    return vec(Math.sin(a)*mix(.232,.165,v),
+      mix(5.697,5.892,v)-.135*Math.max(0,c)**1.8,
+      -.013+c*mix(.211,.156,v));
+  }
+  // The shirt and stand share a sewn ring, including the dip at the throat.
+  // Its upper corners disappear inside the armhole and the coat collar.
+  add('white-shirt',surface(64,34,(u,v)=>{
+    const a=(u-.5)*TAU, c=Math.cos(a), level=mix(4.645,5.53,Math.min(v/.82,1));
+    const x=jacket(level,1)*.81*Math.sin(a), f=jacket(level,2), b=jacket(level,3);
+    const z=(f+b)/2+((f-b)/2-.023)*(c>0?c**.84:c)
+      +chestEase(x,level)*Math.max(0,c);
+    return vec(x,level,z).lerp(bandPoint(a,0),Math.max(0,(v-.82)/.18));
+  },true),shirt);
+  add('back-collar',surface(52,6,(u,v)=>{
+    const lower=coatPoint(u,1);
+    const limit=Math.asin(opening(collarY,1)/jacket(collarY,1));
+    const a=mix(limit,TAU-limit,u);
+    return lower.lerp(bandPoint(a,.77),v);
+  }),lapel);
+  const lengthAt = (points, dz) => points.map(([x,y]) => [x,y,front(x,y)+dz]);
+  for (const s of [-1,1]) {
+    // The notched gorge has two cut edges with the top collar lapping the lapel.
+    const revers=[[4.73,.018,.021],[5.02,.118,.215],[5.23,.192,.346],
+      [5.428,.245,.476],[5.497,.259,.365],[5.543,.257,.444],
+      [5.67,.207,.336],[5.754,.154,.242]];
+    // Cut corners are explicit vertices in the pattern and in its piping.
+    function lapelPoint(u,v) {
+      const row=v*(revers.length-1), k=Math.min(revers.length-2,Math.floor(row));
+      const lower=revers[k], upper=revers[k+1], t=row-k;
+      const y=mix(lower[0],upper[0],t);
+      const x=s*mix(mix(lower[1],upper[1],t),mix(lower[2],upper[2],t),u);
+      return vec(x,y,front(x,y)+.007+.010*Math.sin(Math.PI*u));
+    }
+    add('notched-lapel',surface(12,7*(revers.length-1),lapelPoint),lapel);
+    const inkEdge=surface(2,7*(revers.length-1),(u,v)=>{
+      const p=lapelPoint(.976+.024*u,v);p.z+=.0007;return p;
+    });
+    add('lapel-piping',inkEdge,coatInk);
+    stroke('gorge-seam',lengthAt([[s*.267,5.548],[s*.316,5.520],[s*.365,5.497]],.015),.0018,coatInk);
+    stroke('jacket-edgestitch', lengthAt([[.35,5.08],[.324,4.83],[.298,4.49],[.32,4.24],[.42,3.67]]
+      .map(([x,y])=>[s*x,y]),.003), .0026,coatInk);
+
+    // A welt and a drooping flap cut on the hip, both following its curvature.
+    const flap = (u,v) => {
+      const x = s*mix(.298,.574,u), y = 4.071 + .031*u + .126*v
+        + .018*(1-v)**3 * (Math.abs(u-.5)*2)**8;
+      return vec(x,y,front(x,y)+.009+.008*(1-v));
+    };
+    add('pocket-flap', surface(22,8,flap), pocket);
+    stroke('jacket-edgestitch', [[0,1],[.5,1],[1,1],[1,0],[.85,0],[.15,0],[0,0],[0,.86]]
+      .map(([u,v])=>flap(u,v).toArray()), .004,coatInk);
+    stroke('jacket-edgestitch', Array.from({length:21},(_,i)=>coatPoint(s===1?i/90:1-i/90,.001)
+      .toArray()), .006,coatInk);
+  }
+  // A narrow underlap fills the buttoned section, ending at the front split.
+  panel('coat-underlap',[[3.72,-.022,.022],[4.54,-.029,.030],[4.721,-.027,.031]],1,coat,-.010);
+  stroke('jacket-edgestitch',lengthAt([[.017,3.73],[.017,4.18],[.017,4.50],[.022,4.77]],.003),.004,coatInk);
+  for (const y of [4.72,4.31]) {
+    const x = .025, z = front(x,y)+.014;
+    oval('horn-button',[x,y,z],[.043,.043,.015],coatInk);
+    oval('button-face',[x,y,z+.010],[.034,.034,.012],hardButton);
+    for (const dx of [-.009,.009]) stroke('button-holes',[[x+dx,y-.006,z+.021],
+      [x+dx,y+.006,z+.021]],.0035,coatInk);
+  }
+  for (const y of [5.29,5.06,4.89]) oval('shirt-button',[0,y,front(0,y)-.019],[.017,.017,.007],shirtShade);
+  stroke('shirt-stitching',lengthAt([[-.031,5.50],[-.031,5.32],[-.031,5.07],[-.025,4.91]],-.020),.0025,shirtShade);
+
+  // The neck disappears inside a standing shirt band, whose front dips under
+  // the chin. Its back edge sits higher at the nape.
+  const neck = table([[5.68,.207,.149,-.172],[5.79,.176,.125,-.166],
+    [5.93,.150,.115,-.148],[6.08,.155,.094,-.161],[6.23,.198,.074,-.205]]);
+  add('neck', surface(48,22,(u,v)=>{
+    const a = u*TAU, y = mix(5.68,6.23,v), f=neck(y,2), b=neck(y,3);
+    return vec(neck(y,1)*Math.sin(a),y,(f+b)/2+(f-b)/2*Math.cos(a));
+  },true),skin);
+  add('standing-shirt-collar',surface(54,10,(u,v)=>bandPoint((u-.5)*TAU,v),true),shirt);
+  for (const s of [-1,1]) {
+    const collarPoint = (u,v) => {
+      const angle=s*mix(.055,1.72,u), top=bandPoint(angle,1);
+      const x=s*(.018+.178*u);
+      const y=5.702-.098*u;
+      const foot=vec(x,y,front(x,y)+.019);
+      const point=foot.lerp(top,v);
+      point.z+=.025*Math.sin(Math.PI*v);return point;
+    };
+    add('collar-point',surface(14,16,collarPoint),shirt);
+    stroke('collar-topstitch',[[0,1],[0,.64],[0,.18],[0,0],[.48,0],[1,0],[1,.38],[1,.70]]
+      .map(([u,v])=>collarPoint(u,v).toArray()),.0025,shirtShade);
+    const loop = (u,v) => {
+      const x=s*(.032+.202*u), spread=.035+.076*u;
+      const y=5.638+.025*u+spread*(2*v-1)*(1-.12*u**8);
+      const fold=.055*Math.sin(Math.PI*u)**.7 * (.3+.7*Math.sin(Math.PI*v))
+        -.016*bell(v,.54,.16)*Math.sin(Math.PI*u);
+      return vec(x,y,front(x,y)+.039+fold);
+    };
+    add('silk-bow-loop',surface(26,18,loop),foldedSilk);
+    add('ribbon-return',surface(16,5,(u,v)=>{
+      const p=loop(1,u);
+      p.x-=s*.011*(1-v);p.z-=.027*(1-v);return p;
+    }),silkShadow);
+
+    panel('ribbon-tail',[[5.363,.127,.132],[5.395,.089,.220],[5.505,.054,.172],
+      [5.62,.006,.074]],s,silk,.039,.018);
+  }
+  oval('bow-knot',[0,5.639,front(0,5.639)+.066],[.049,.053,.033],silkShadow,-.10);
+
+  // Set-in sleeve heads blend into the shoulder slope. Narrower cuffs hang
+  // slightly out from the hips, with the palm turned towards the thigh.
+  const arm = table([
+    [3.391,1.165,.044,.143,.118],[3.52,1.143,.044,.142,.120],
+    [3.91,1.050,.027,.147,.129],[4.23,.962,-.017,.155,.143],
+    [4.37,.913,-.041,.158,.150],[4.49,.875,-.050,.143,.140],
+    [4.68,.837,-.054,.142,.158],[5.05,.785,-.044,.154,.185],
+    [5.34,.744,-.047,.166,.204],[5.50,.712,-.049,.157,.183],
+    [5.60,.681,-.054,.127,.145],[5.666,.639,-.064,.069,.093],
+    [5.681,.614,-.073,.012,.019]
+  ]);
+  function sleevePoint(s,a,h) {
+    const sn=Math.sin(a), c=Math.cos(a);
+    const folds=.022*bell(h,4.42+.11*sn,.050)-.020*bell(h,4.49+.11*sn,.047)
+      +.016*bell(h,4.60-.095*c,.055)+.009*bell(h,4.81+.16*sn,.060);
+    return vec(s*(arm(h,1)+(arm(h,3)+folds)*sn),
+      h+.045*sn*(1-smooth(3.45,3.84,h)),arm(h,2)+(arm(h,4)+folds)*c);
+  }
+  const palm = table([
+    [-.235,.002,.002],[-.22,.045,.040],[-.18,.088,.056],[-.11,.117,.065],
+    [.02,.131,.075],[.12,.106,.073],[.20,.083,.065],[.25,.078,.061]
+  ]);
+  for (const s of [-1,1]) {
+    add('blazer-sleeve',surface(40,56,(u,v)=>sleevePoint(s,s*u*TAU,mix(3.391,5.681,v)),true),coat);
+    add('shirt-cuff',surface(36,6,(u,v)=>{
+      const a=s*u*TAU, p=sleevePoint(s,a,3.397);
+      p.x-=s*.011*Math.sin(a);p.z-=.012*Math.cos(a);
+      p.y-=.045*(1-v);return p;
+    },true),shirt);
+    add('cuff-facing',surface(32,3,(u,v)=>{
+      const a=s*u*TAU,p=sleevePoint(s,a,3.397);
+      p.x-=s*(.011+.080*(1-v))*Math.sin(a);
+      p.z-=(.012+.077*(1-v))*Math.cos(a);
+      p.y-=.045-.007*(1-v);return p;
+    },true),shirtShade);
+    for(const h of [3.53,3.635]) {
+      const p=sleevePoint(s,2.22,h);
+      oval('sleeve-button',p.toArray(),[.021,.023,.021],hardButton);
+    }
+    const center=[1.178,3.18,.057];
+    function handPoint(l,h,d) {
+      const turn=.86, c=Math.cos(turn),n=Math.sin(turn);
+      return vec(s*(center[0]-.11*h+l*c+d*n),center[1]+h,center[2]-l*n+d*c);
+    }
+    add('hand-palm',surface(36,24,(u,v)=>{
+      const a=s*u*TAU, h=mix(-.235,.25,v);
+      return handPoint(palm(h,1)*Math.sin(a),h,palm(h,2)*Math.cos(a));
+    },true),skin);
+    // Each digit tapers through the knuckle and distal joint and curls into
+    // the palm. All sections including the end pads belong to one surface.
+    function digit(name, stations) {
+      const path=new THREE.CatmullRomCurve3(stations.map(([l,h,d])=>handPoint(l,h,d)));
+      const radii=table(stations.map((p,i)=>[i/(stations.length-1),p[3]]));
+      const dorsal=handPoint(0,0,1).sub(handPoint(0,0,0));
+      function fingerPoint(t,a,isNail=false) {
+        const p=path.getPoint(t), axis=path.getTangent(t).normalize();
+        const across=vec(0,0,1).cross(axis).normalize(), other=axis.clone().cross(across);
+        if(isNail) a+=Math.atan2(-dorsal.dot(other)/.87,dorsal.dot(across));
+        const r=radii(t,1)+(isNail?.001:0);
+        return p.addScaledVector(across,r*Math.cos(a)).addScaledVector(other,-.87*r*Math.sin(a));
+      }
+      add(name,surface(14,24,(u,v)=>fingerPoint(1-v,u*TAU),true),skin);
+      add('nail-plate',surface(14,3,(u,v)=>{
+        const a=u*TAU;
+        return fingerPoint(.73+.091*v*Math.sin(a),.63*v*Math.cos(a),true);
+      },true),nail);
+    }
+    const lengths=[.218,.256,.236,.183];
+    for (let k=0;k<4;k++) {
+      const l=(k-1.5)*.056, h=-.129-.027*Math.sin(Math.PI*k/3), len=lengths[k];
+      const r=[.033,.034,.032,.027][k];
+      digit('finger',[[l,h,.010,r],[l*1.06,h-len*.4,.011,r*.99],
+        [l*1.11,h-len*.77,-.007,r*.83],[l*1.09-.011,h-len,-.038,r*.61],
+        [l*1.09-.014,h-len-.010,-.045,.002]]);
+    }
+    digit('thumb',[[-.062,.073,.035,.052],[-.117,.024,.045,.048],
+      [-.150,-.056,.030,.041],[-.171,-.131,.007,.034],[-.166,-.176,-.007,.024],
+      [-.162,-.183,-.013,.002]]);
+  }
+
+  const chartScale = 334, chartTop = 7.121;
+  function facePainting() {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 2048;
-    const ctx = canvas.getContext('2d');
-    ctx.scale(2,2);
-    const base = ctx.createLinearGradient(360, 0, 670, 0);
-    base.addColorStop(0, '#d6ad98'); base.addColorStop(.36, '#f0d2bd');
-    base.addColorStop(.60, '#f3d6c2'); base.addColorStop(1, '#d6ad98');
-    ctx.fillStyle = base; ctx.fillRect(0, 0, 1024, 1024);
-    for (const x of [422, 602]) {
-      const blush = ctx.createRadialGradient(x, 647, 1, x, 647, 50);
-      blush.addColorStop(0, '#d8898028'); blush.addColorStop(1, '#d8898000');
-      ctx.fillStyle = blush; ctx.fillRect(x - 50, 597, 100, 100);
+    canvas.width = 1200; canvas.height = 1320;
+    const p = canvas.getContext('2d');
+    p.scale(3,3);
+    const shape = (d,fill) => { p.fillStyle=fill; p.fill(new Path2D(d)); };
+    function line(d, color, width) {
+      p.strokeStyle=color; p.lineWidth=width; p.lineCap='round'; p.lineJoin='round';
+      p.stroke(new Path2D(d));
     }
-    function eye(cx, mirror) {
-      ctx.save(); ctx.translate(cx, 558); ctx.scale(mirror, 1.7);
-      ctx.beginPath(); ctx.moveTo(-42, 0); ctx.bezierCurveTo(-19, -32, 19, -31, 41, -5);
-      ctx.bezierCurveTo(26, 18, -15, 24, -42, 0); ctx.closePath();
-      ctx.fillStyle = '#fffaf5'; ctx.fill();
-      ctx.save(); ctx.clip();
-      const iris = ctx.createLinearGradient(0, -26, 0, 23);
-      iris.addColorStop(0, '#26212b'); iris.addColorStop(.6, '#685245'); iris.addColorStop(1, '#ba9471');
-      ctx.fillStyle = iris; ctx.beginPath(); ctx.ellipse(0, -1, 21, 29, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#211d27'; ctx.beginPath(); ctx.ellipse(0, -3, 8, 22, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = '#fffdf9'; ctx.beginPath(); ctx.ellipse(-9, -13, 7, 8, -.3, 0, TAU); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(10, 12, 3, 4, 0, 0, TAU); ctx.fill(); ctx.restore();
-      ctx.strokeStyle = '#342b33'; ctx.lineCap = 'round'; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.moveTo(-46, -6); ctx.bezierCurveTo(-19, -32, 19, -31, 41, -5); ctx.stroke();
-      ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-31, 12); ctx.quadraticCurveTo(1, 24, 28, 10); ctx.stroke();
-      ctx.lineWidth=1.5;ctx.strokeStyle='#b68d82';ctx.beginPath();ctx.moveTo(-32,-31);ctx.quadraticCurveTo(0,-48,29,-27);ctx.stroke();
-      ctx.strokeStyle='#342b33';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-38,-4);ctx.lineTo(-48,-13);ctx.moveTo(-32,-13);ctx.lineTo(-39,-24);ctx.stroke();
-      ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-34, -56); ctx.quadraticCurveTo(-2, -70, 30, -55); ctx.stroke();
-      ctx.restore();
+    function ellipse(x,y,rx,ry,color,angle=0) {
+      p.beginPath();p.ellipse(x,y,rx,ry,angle,0,TAU);p.fillStyle=color;p.fill();
     }
-    eye(443, 1); eye(581, -1);
-    ctx.strokeStyle = '#c39b8b'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(514, 675); ctx.quadraticCurveTo(506, 717, 517, 723); ctx.stroke();
-    ctx.strokeStyle='#e9bdb0';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(496,825);ctx.quadraticCurveTo(512,819,529,826);ctx.stroke();
-    ctx.strokeStyle = '#a66e72'; ctx.lineWidth=1.5;ctx.beginPath(); ctx.moveTo(495, 825); ctx.quadraticCurveTo(513, 820, 529, 826); ctx.stroke();
-    ctx.strokeStyle = '#fff0df'; ctx.beginPath(); ctx.moveTo(502, 835); ctx.quadraticCurveTo(512,838,521,835); ctx.stroke();
+    function wash(x,y,rx,ry,color) {
+      p.save();p.translate(x,y);p.scale(rx,ry);
+      const g=p.createRadialGradient(0,0,0,0,0,1);
+      g.addColorStop(0,color); g.addColorStop(1,'rgba(237,152,139,0)');
+      ellipse(0,0,1,1,g);p.restore();
+    }
+    p.fillStyle='#ffe2d0'; p.fillRect(0,0,400,440);
+    wash(114,292,52,25,'rgba(236,144,131,.23)');
+    wash(286,292,52,25,'rgba(236,144,131,.23)');
+    wash(199,313,15,16,'rgba(238,155,132,.18)');
+    function eye(right) {
+      p.save();
+      if (right) { p.translate(400,1);p.scale(-1,1); }
+      p.translate(0,250);p.scale(1,.87);p.translate(0,-250);
+      // The inner corner is lower and lighter. The upper lid trims both
+      // the iris and its reflection, exactly as in the frontal design.
+      const lid='M 101 246 C 114 231 145 229 159 244 Q 166 251 168 258 '+
+        'Q 163 263 156 268 C 139 280 114 273 104 261 Q 100 254 101 246 Z';
+      const white=p.createLinearGradient(0,235,0,273);
+      white.addColorStop(0,'#b8a7a8');white.addColorStop(.44,'#f7eae4');white.addColorStop(1,'#fff8ee');
+      shape(lid,white);
+      p.save();p.clip(new Path2D(lid));
+      const iris=p.createLinearGradient(0,235,0,274);
+      iris.addColorStop(0,'#30252b');iris.addColorStop(.30,'#483337');
+      iris.addColorStop(.72,'#765447');iris.addColorStop(1,'#ad8065');
+      ellipse(135.5,250.5,18.5,23.5,'#352a30');
+      ellipse(135.5,250,16.8,22.2,iris);
+      shape('M121 259 Q123 268 132 269 Q127 264 127 259Z','#98705c');
+      shape('M140 267 Q148 266 150 258 L145 261Z','#b38a6c');
+      ellipse(135.7,249,7.3,14.3,'#37282c');
+      ellipse(right?131:141,244.5,3.0,4.0,'#fff6ea',-.28);
+      ellipse(right?141:130,264,2.0,2.3,'#d4ac8b');
+      ellipse(right?143:128,248.7,1.35,1.55,'#d6b5a6');
+      p.restore();
+      shape('M94 237 Q101 241 105 239 Q125 225 149 235 Q162 240 169 257 '+
+        'Q158 245 151 243 C136 236 115 239 106 249 Q104 254 105 260 '+
+        'Q99 256 97 250 L92 245 L99 247Z','#302326');
+      shape('M104 243 Q100 236 98 233 Q104 238 113 238Z','#31252a');
+      line('M109 264 Q113 270 121 272','#80564f',1.35);
+      line('M144 273 Q150 273 155 270','#9f7165',1.05);
+      line('M105 232 Q126 218 148 229 Q155 231 160 237','#b08073',1.4);
+      shape('M101 214 Q120 200 148 207 Q160 209 170 216 Q159 213 147 212 '+
+        'Q121 205 101 215Z','#4a3534');
+      p.restore();
+    }
+    eye(false);eye(true);
+    shape('M201 298 Q201 305 197 311 Q196 314 201 319 Q193 316 193 313 Q195 308 201 298Z','#e0ad93');
+    line('M193.5 313.5 Q194 316 197.5 317.3','#bf8c78',.85);
+    ellipse(202.4,310,1.9,1.15,'#ffebd7',-.45);
+    wash(200,350,24,7,'rgba(218,141,129,.32)');
+    shape('M180 348 Q188 345.3 195 346.8 Q199 348 202 346.8 Q213 346 220 349 '+
+      'Q208 349 202 348.4 Q193 348.5 180 349Z','#a66d65');
+    line('M180 349 Q183 347.6 186 347.5 M215 348 Q217 348 219.5 349','#865b55',1.1);
+    ellipse(201,355.5,7.3,1.5,'#ffeadd');
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 4;
     return texture;
   }
-  const face = new THREE.ShaderMaterial({
-    uniforms:{paint:{value:faceTexture()}},
-    vertexShader:`varying vec3 N;varying vec2 chart;
-      void main(){N=normalize(mat3(modelMatrix)*normal);chart=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform sampler2D paint;varying vec3 N;varying vec2 chart;
-      void main(){vec3 color=texture2D(paint,chart).rgb;
-        color*=.87+.13*max(0.,dot(normalize(N),normalize(vec3(-.6,.7,1.))));
-        gl_FragColor=vec4(color,1.);
-        #include <colorspace_fragment>
-      }`
+  const faceMat = paint('#ffe2d0', diffuse + `
+    uniform sampler2D drawing;
+    vec3 pigment() {
+      vec3 color=texture2D(drawing,chart).rgb;
+      vec3 n=normalize(N);
+      // Keep the small nose plane in the light. Reserve the cel boundary
+      // for the turn of the cheek into the underside of the jaw.
+      float k=key(n);
+      float jaw=(1.-smoothstep(.15,.77,n.z))*(1.-smoothstep(6.14,6.42,P.y));
+      float shade=(1.-smoothstep(-.63,-.34,k))*(.10+.9*jaw);
+      return color*mix(vec3(1.002,.994,.98),vec3(.83,.69,.62),shade);
+    }`,{drawing:{value:facePainting()}});
+  const head = table([
+    [5.925,.013,.210,.182], [5.948,.079,.245,.111],[6.012,.172,.284,-.065],
+    [6.084,.254,.315,-.192],[6.181,.314,.322,-.274],[6.274,.355,.326,-.333],
+    [6.375,.381,.330,-.369],[6.495,.390,.347,-.387],[6.631,.389,.351,-.391],
+    [6.778,.357,.326,-.377],[6.91,.299,.245,-.315],[7.037,.135,.075,-.165],
+    [7.066,.012,-.026,-.047]
+  ]);
+  function skullPoint(u,v) {
+    const a=(u-.5)*TAU, c=Math.cos(a), h=mix(5.925,7.066,v);
+    const x=head(h,1)*Math.sin(a), f=head(h,2), b=head(h,3);
+    const y=h+.115*(1-c)*.5*(1-smooth(6.01,6.39,h))*smooth(5.925,6.00,h);
+    const forward=Math.max(0,c);
+    let z=(f+b)/2+(f-b)/2*(c>0?c**.63:c);
+    const ridge=.028*bell(x,0,.047)*bell(y,6.285,.122);
+    const tip=.051*bell(x,0,.048)*bell(y,6.193,.043);
+    const wings=.009*bell(Math.abs(x),.040,.024)*bell(y,6.184,.024);
+    const muzzle=.008*bell(x,0,.107)*(bell(y,6.085,.021)+.86*bell(y,6.054,.018));
+    const socket=.017*bell(Math.abs(x),.182,.094)*bell(y,6.378,.072);
+    z+=forward**5*(ridge+tip+wings+muzzle-socket);
+    // Clear the underside of the crown at the parietal eminences.
+    const scalp=1-.105*smooth(6.60,6.89,y);
+    return vec(x*scalp,y,mix(-.035,z,scalp));
+  }
+  const faceGeo=surface(96,80,skullPoint,true);
+  const vertices=faceGeo.attributes.position, chart=faceGeo.attributes.uv;
+  for (let i=0;i<vertices.count;i++) {
+    const frontHalf=Math.cos((chart.getX(i)-.5)*TAU)>0;
+    chart.setXY(i,frontHalf?(200+vertices.getX(i)*chartScale)/400:.01,
+      1-(chartTop-vertices.getY(i))*chartScale/440);
+  }
+  add('face',faceGeo,faceMat);
+  // A fine silhouette separates the light cheek and chin from the neck.
+  const edgeInk=new THREE.ShaderMaterial({
+    side:THREE.BackSide,
+    vertexShader:`void main() {
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position+.0032*normal,1.);
+    }`,
+    fragmentShader:`void main() {
+      gl_FragColor=vec4(.25,.132,.094,1.);
+      #include <colorspace_fragment>
+    }`
   });
-  const headRows=[
-    [5.94,.025,.145,-.045],[6.015,.13,.235,-.10],[6.12,.24,.29,-.20],
-    [6.28,.32,.322,-.295],[6.44,.36,.32,-.34],[6.62,.36,.29,-.35],
-    [6.79,.32,.25,-.32],[6.95,.20,.15,-.22],[7.04,.006,-.02,-.04]
-  ],headSlopes=curveSlopes(headRows);
-  const headMesh=add('face', grid(128, 96, (u, v) => {
-    const a=(u-.5)*TAU,y=5.94+v*1.10,s=Math.sin(a),c=Math.cos(a);
-    const width=sampleCurve(headRows,headSlopes,y,1),front=sampleCurve(headRows,headSlopes,y,2),back=sampleCurve(headRows,headSlopes,y,3);
-    const x=width*s,forward=Math.max(0,c);
-    const nose=.033*Math.exp(-Math.pow(x/.058,2)-Math.pow((y-6.27)/.080,2))*forward**16;
-    const mouth=.004*Math.exp(-Math.pow(x/.075,2)-Math.pow((y-6.16)/.032,2))*forward**12;
-    const arc=c>0?Math.pow(c,.55):c;
-    return new THREE.Vector3(x,y,(front+back)/2+(front-back)/2*arc+nose+mouth);
-  }), face);
-  outline(headMesh);
-  for (const side of [-1, 1]) {
-    ellipsoid('ear', [side * .35, 6.35, .015], [.066, .108, .058], skin);
-    curve('ear-fold',[[side*.382,6.41,.045],[side*.394,6.36,.065],[side*.374,6.31,.057]],.005,skin);
+  const jawInk=new THREE.Mesh(faceGeo,edgeInk);
+  jawInk.name='jaw-outline';group.add(jawInk);
+
+  // The helix shell is cantilevered behind the temple. Its concha faces
+  // forward and out, so a portion of each ear reads in either view.
+  for (const s of [-1,1]) {
+    function earPoint(u,v) {
+      const a=u*TAU, l=v*(.075+.012*Math.sin(a))*Math.cos(a);
+      const h=v*.123*Math.sin(a)+.22*l;
+      const relief=.022*(1-v)+.025*bell(v,.77,.19);
+      return vec(s*(.371+.57*l+.82*relief+.13*h),6.316+h,-.004-.82*l+.57*relief);
+    }
+    add('ear',surface(40,14,earPoint),skin);
+    const rim=(a,r,dz)=>{
+      const p=earPoint(a/TAU,r);p.x+=s*.82*dz;p.z+=.57*dz;return p.toArray();
+    };
+    stroke('ear-concha',[[-1.8,.54],[-1.16,.46],[-.28,.42],[.86,.40],[1.73,.50],[2.50,.64]]
+      .map(([a,r])=>rim(a,r,.003)),.009,earShadow);
+    stroke('ear-crease',[[.88,.41],[1.39,.47],[1.88,.48],[2.39,.57]].map(([a,r])=>rim(a,r,.011)),.003,earInk);
   }
 
-  const crown=add('hair-crown', grid(128, 64, (u, v) => {
-    const a = (u - .5) * TAU, bottom = 6.16 + .47 * Math.max(0, Math.cos(a)) ** 3;
-    const p = Math.acos((bottom - 6.42) / .65) * (1 - v);
-    return new THREE.Vector3(.437 * Math.sin(p) * Math.sin(a), 6.42 + .65 * Math.cos(p), -.012 + .385 * Math.sin(p) * Math.cos(a));
-  }), hair);
-  outline(crown);
-  add('long-straight-hair', grid(80, 64, (u, v) => {
-    const a = Math.PI * (.5 + u), width = .44 + .13 * Math.sin(v*Math.PI*.86) - .015 * v;
-    const end=4.45+.25*Math.pow(Math.abs(Math.sin(a)),1.4);
-    const y = THREE.MathUtils.lerp(6.52,end,v) + .01 * v ** 10 * Math.cos(u * 14 * Math.PI);
-    const ripple = .008 * Math.cos(u * 52 * Math.PI) * Math.sin(Math.PI * v);
-    return new THREE.Vector3((width + ripple) * Math.sin(a), y, -.05 + (.38 + .06 * v + ripple) * Math.cos(a));
-  }), hair);
+  // Each hair surface carries a shared longitudinal coordinate. The bands
+  // curl around the head and break at the individual locks. A finer, darker
+  // root follows the same part from crown through the ends of the back fall.
+  function hairPaint(strand=false) {
+    return paint('#373239', `
+      uniform float separate;
+      vec3 pigment() {
+        vec3 n=normalize(N);
+        float a=atan(P.x, P.z+.037);
+        float t=clamp((7.1-P.y)/.68,0.,1.);
+        float phase=a*4.7 + .24*sin(a*3.+t*2.) + .16*t;
+        float lane=separate>.5 ? chart.x : fract(phase);
+        float arc=cos(6.28318*lane);
+        float fine=sin(phase*49.+.7*sin(phase*12.));
+        float grain=sin(phase*10.+.6*sin(phase*3.));
+        float ridge=separate>.5 ? pow(abs(2.*lane-1.),8.) : pow(.5+.5*arc,14.);
+        ridge*=1.-separate*.50*smoothstep(6.47,6.96,P.y);
+        float lift=dot(n,normalize(vec3(-.55,.72,.84)));
+        float plane=separate*.09*(1.-smoothstep(.53,.61,lane))*sin(3.14159*chart.y);
+        float base=.91+.22*max(0.,lift)+.035*grain+.008*fine+plane;
+        float center=6.83+.051*cos(a+.45)+.012*sin(phase*1.38)-.012*arc;
+        float width=.044+.014*sin(phase*2.6)+.004*fine;
+        float band=(1.-smoothstep(width*.56,width+.008,abs(P.y-center)))*
+          (.55+.45*clamp(lift+.30,0.,1.))*(1.-.74*ridge);
+        float glint=1.-smoothstep(.012,.037,abs(P.y-center-.041));
+        float silk=.11*pow(max(0.,1.-abs(2.*lane-.64)),4.)*(1.-smoothstep(5.9,6.55,P.y));
+        vec3 c=tint*(base-.49*ridge+silk)+vec3(.038,.028,.039)*band+
+               vec3(.011,.009,.012)*glint*(1.-ridge);
+        return max(c,vec3(.005));
+      }`, {separate:{value:strand?1:0}});
+  }
+  const hair=hairPaint(), strand=hairPaint(true);
+  const hairline=cloth('#211d24');
+  const domeY=6.447, domeH=.653, domeX=.465, domeZ=.456;
+  function dome(a,p,lift=0) {
+    const sp=Math.sin(p), cp=Math.cos(p);
+    // An off-centre whorl leads the strips out of a shared root.
+    const brow=.057*smooth(.67,1.45,p)*Math.max(0,Math.cos(a))**1.3;
+    return vec((domeX+lift)*sp*Math.sin(a)-.037*cp**3,
+      domeY+(domeH+lift)*cp,-.036+(domeZ+lift-brow)*sp*Math.cos(a)-.012*cp);
+  }
+  const capBottom=a=>6.43+.235*smooth(-.22,.88,Math.cos(a));
+  const polar=y=>Math.acos(clamp((y-domeY)/domeH,-1,1));
+  add('hair-crown',surface(112,40,(u,v)=>{
+    const a=(u-.5)*TAU;
+    return dome(a,mix(polar(capBottom(a)),.001,v));
+  },true),hair);
 
-  function lock(name, points, width, normal = new THREE.Vector3(0,0,1)) {
-    const path = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
-    const mesh=add(name, grid(16, 48, (u, v) => {
-      const p = path.getPoint(v), w = width * (.72 + .28 * Math.sin(v * Math.PI)) * (1 - smooth(.65, 1, v));
-      const across = (u - .5) * 2;
-      const axis=new THREE.Vector3().crossVectors(normal,path.getTangent(v)).normalize();
-      return p.addScaledVector(axis,across*w).addScaledVector(normal,.024*(1-across*across));
-    }), hair);
-    outline(mesh);
+  // The back uses the same head ring at its top. Below the ears the whole
+  // curtain gradually sweeps behind the shoulder caps and broadens at the hem.
+  const curtain = table([
+    [3.88,.529,-.575,-.708], [4.01,.552,-.526,-.656],
+    [4.22,.579,-.479,-.603],[4.55,.595,-.430,-.552],[4.97,.585,-.399,-.527],
+    [5.36,.557,-.365,-.485],[5.66,.523,-.287,-.477],
+    [5.90,.493,-.174,-.481],[6.15,.473,-.085,-.491],[6.44,.465,-.034,-.492]
+  ]);
+  const curtainStart=1.66, curtainArc=TAU-2*curtainStart;
+  function backHair(u,v) {
+    const a=curtainStart+u*curtainArc, s=Math.sin(a), c=Math.cos(a), crownY=capBottom(a);
+    const tip=3.906+.169*Math.abs(s)**3+.045*(.5+.5*Math.cos(12*TAU*u))+
+      .021*Math.sin(u*9*TAU+.4);
+    const y=mix(tip,crownY,v), w=curtain(y,1), edge=curtain(y,2), rear=curtain(y,3);
+    const groove=(.009*Math.cos(12*TAU*u+1.2*(1-v))+.005*Math.cos(19*TAU*u-.6))*
+      (1-smooth(.77,1,v));
+    const tuck=.026*(1-smooth(0,.14,v))*Math.abs(s);
+    const p=vec((w+groove-tuck)*s,y,edge+(edge-rear+groove)*c);
+    return p.lerp(dome(a,polar(crownY)),smooth(.90,1,v));
   }
-  for (let i = -3; i <= 3; i++) {
-    const x = i * .095, tip = [6.43,6.53,6.50,6.55,6.57,6.49,6.40][i+3];
-    lock('fringe', [[x * .30-.015, 6.99, .10], [x * .77, 6.83, .34], [x, 6.64, .39], [x + .018, tip, .36]], .072);
+  add('long-straight-hair',surface(144,64,backHair),hair);
+  // Overlapping tapered sections turn towards different points along the
+  // blunt cut. They carry the same longitudinal grain all the way to the tip.
+  for (const [i,middle] of [.065,.145,.243,.365,.491,.609,.721,.833,.943].entries()) {
+    add('back-hair-section',surface(10,36,(u,v)=>{
+      const q=2*u-1, taper=.12+.88*smooth(0,.19,v);
+      const flow=.015*Math.sin(Math.PI*v+i*1.2)*(1-v);
+      const along=middle+flow+q*(.029+.006*Math.sin(i))*taper;
+      const p=backHair(along,v), a=curtainStart+along*curtainArc;
+      const relief=.003+.009*(1-q*q)*Math.sin(Math.PI*v);
+      p.x+=relief*Math.sin(a);p.z+=relief*Math.cos(a);
+      p.y-= (.047+.024*Math.sin(i*2.2))*(1-smooth(0,.20,v));
+      return p;
+    }),strand);
   }
-  for (const side of [-1, 1]) {
-    lock('face-framing-hair', [[side * .23, 6.85, .16], [side * .39, 6.25, .23], [side * .43, 5.55, .12], [side * .46, 4.65, .04]], .070);
-    lock('temple-wisp',[[side*.22,6.87,.16],[side*.34,6.50,.32],[side*.33,6.25,.32],[side*.30,6.13,.30]],.032);
+  for(const s of [-1,1]) {
+    add('side-hair-return',surface(18,42,(u,v)=>{
+      const p=backHair(s===1?0:1,v);
+      const belowEar=bell(p.y,5.99,.22);
+      const width=.006+(.083*smooth(5.50,5.84,p.y)+.116*belowEar)*(1-smooth(6.10,6.28,p.y));
+      p.x-=s*.052*u*(.35+.65*belowEar);
+      p.z+=width*u;p.y-=.037*u*(1-v);return p;
+    }),hair);
   }
-  for (let i = 1; i < 15; i++) {
-    const a=Math.PI*(.5+i/15),s=Math.sin(a),c=Math.cos(a),tip=4.42+.25*Math.pow(Math.abs(s),1.4)+.025*Math.sin(i*1.7);
-    lock('back-hair-lock',[[.27*s,6.83,-.025+.27*c],[.47*s,6.32,-.05+.40*c],[.56*s,5.35,-.05+.46*c],[.49*s,tip,-.05+.45*c]],.062,new THREE.Vector3(s,0,c));
+  // The inner face returns into the nape. The small turn at the hem gives the
+  // cut edge thickness without making it read as an extruded solid block.
+  add('hair-lining',surface(112,36,(u,v)=>{
+    const p=backHair(u,v), a=curtainStart+u*curtainArc;
+    const gather=smooth(0,.065,v)*(1-smooth(.82,1,v));
+    p.x-=(.001+.042*gather)*Math.sin(a);
+    p.z+=(.001+.085*gather)*(-Math.cos(a))+.008*Math.sin(Math.PI*v);
+    return p;
+  }),hair);
+
+  // Hairline landmarks in the same frontal chart as the eyes. The narrow
+  // openings above the lids and the blunt central lock define the haircut.
+  // Lift this drawing onto the forehead along scalp meridians, so the roots,
+  // ends and part retain their depth when the head is seen in profile.
+  const fringeEdge=table([
+    [75,268],[96,247],[108,243],[117,212],[121,201],[125,239],[130,230],
+    [141,194],[150,162],[154,208],[159,226],[166,242],[168,201],
+    [176,226],[185,243],[187,229],[195,243],[207,245],[214,246],
+    [219,216],[221,239],[227,223],[232,194],[234,239],[241,225],
+    [249,161],[257,190],[265,213],[271,223],[276,238],[279,204],
+    [286,222],[295,242],[304,251],[325,269]
+  ]);
+  const partLines=[75,105,125,149,167,186,215,233,249,276,296,325];
+  const castShadow=new Path2D();
+  for(let k=0;k<partLines.length-1;k++) {
+    const left=partLines[k], right=partLines[k+1];
+    function fringePoint(u,v) {
+      const px=mix(left,right,u), x=(px-200)/chartScale;
+      const endY=chartTop-(fringeEdge(px,1)-2)/chartScale, endP=polar(endY);
+      const endA=Math.asin((x+.037*Math.cos(endP)**3)/(domeX*Math.sin(endP)));
+      const t=1-v, p=mix(.085,endP,t);
+      const a=endA+(.08+.09*endA)*Math.sin(Math.PI*t);
+      const lift=.002+(.003+.0055*Math.sin(Math.PI*u))*smooth(.04,.39,t);
+      return dome(a,p,lift);
+    }
+    const cols=Math.max(10,Math.ceil((right-left)/1.15));
+    add(k===5?'centre-fringe':'fringe',surface(cols,48,fringePoint),strand);
+    // The leaf edge on the forehead casts one thin, warm shadow.
+    for(let i=0;i<=cols;i++) {
+      const tip=fringePoint(i/cols,0);
+      const x=200+(tip.x+.004)*chartScale, y=(chartTop-tip.y+.010)*chartScale;
+      if(i===0 && k===0)castShadow.moveTo(x,y);else castShadow.lineTo(x,y);
+    }
+  }
+  castShadow.lineTo(330,76);castShadow.lineTo(71,76);castShadow.closePath();
+  const drawing=faceMat.uniforms.drawing.value, pen=drawing.image.getContext('2d');
+  pen.save();pen.globalCompositeOperation='multiply';
+  pen.fillStyle='rgba(192,139,125,.27)';pen.fill(castShadow);pen.restore();
+  drawing.needsUpdate=true;
+
+  // Hair sweeps backward over the temporal bone and meets the upper helix.
+  // This little fan closes the wedge of scalp between bangs and the nape.
+  for (const side of [-1,1]) {
+    const temporal=(u,v)=>{
+      const a=side*(.90+.98*u-.27*Math.sin(Math.PI*v));
+      const low=6.333+.103*smooth(.14,.72,u)-.048*smooth(.70,1,u);
+      const p=dome(a,mix(polar(low),.72,v),.006+.009*Math.sin(Math.PI*u));
+      p.z-=.019*(1-v)**3;return p;
+    };
+    add('swept-hair-over-ear',surface(24,23,temporal),hair);
+    for(const start of [.23,.48,.72]) {
+      const path=Array.from({length:7},(_,i)=>{
+        const t=i/6,p=temporal(start+.22*t,.82-.78*t);
+        p.x+=side*.001;p.z+=.001;return p.toArray();
+      });
+      stroke('hair-part-lines',path,.0026,hairline);
+    }
+  }
+  // Shorter temple pieces leave the bowl of the ear visible. The two longer
+  // forelocks turn over the collar and then lie on the front of the jacket.
+  function tress(name, guide, widths, side) {
+    const path=new THREE.CatmullRomCurve3(guide.map(([x,y,z])=>vec(side*x,y,z)));
+    const width=table(widths.map((w,i)=>[i/(widths.length-1),w]));
+    add(name,surface(18,56,(u,v)=>{
+      const t=1-v,p=path.getPoint(t),q=2*u-1;
+      const tangent=path.getTangent(t);
+      const facing=vec(side*.38,0,1).normalize();
+      const across=vec().crossVectors(tangent,facing).normalize();
+      const w=width(t,1);
+      return p.addScaledVector(across,q*w)
+        .addScaledVector(facing,.013*(1-q*q)*Math.min(1,w/.04));
+    }),strand);
+  }
+  for (const s of [-1,1]) {
+    const d=s>0?.019:0;
+    tress('temple-lock',[[.18,6.99,.166],[.323,6.82,.236],[.368,6.61,.247],
+      [.384,6.42,.235],[.377,6.16,.217],[.360,5.95,.188],[.327,5.77+d,.159]],
+      [.037,.060,.060,.053,.036,.017,.001],s);
+    tress('chest-length-lock',[[.304,6.91,.125],[.412,6.65,.155],[.429,6.32,.153],
+      [.434,5.99,.174],[.459,5.73,.193],[.489,5.57,.277],
+      [.529,5.39,.374],[.550,5.17+d,.405]],
+      [.022,.036,.036,.034,.033,.035,.021,.001],s);
+    // A separate flyaway tracks the edge of the back fall in silhouette.
+    tress('loose-side-strand',[[.377,6.80,-.124],[.462,6.46,-.142],[.485,6.02,-.210],
+      [.533,5.65,-.321],[.605,5.11,-.392],[.635,4.65,-.406],[.584,4.19,-.445]],
+      [.006,.009,.009,.008,.008,.006,.0007],s);
+  }
+  // Inset calligraphic part lines follow meridians out from the whorl.
+  for (const a of [-2.74,-2.06,-1.53,-1.19,-.70,-.33,.25,.68,1.09,1.51,2.12,2.73]) {
+    const ps=Array.from({length:8},(_,i)=>{
+      const t=i/7, polarAngle=mix(.066,Math.cos(a)>.25?.59:1.40,t);
+      return dome(a+.085*Math.sin(Math.PI*t),polarAngle,.003).toArray();
+    });
+    stroke('hair-part-lines',ps,.0025,hairline);
+  }
+
+  for (const [mat,batch] of strokes) {
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(batch.pos,3));
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(batch.norm,3));
+    g.setIndex(batch.idx);
+    add(batch.name,g,mat);
   }
 
   function syncOutfit() {
-    const selected = wardrobe.skirts[fabric.skirt];
-    const base = selected.rgb || [[42, 44, 48], [96, 114, 133], [108, 53, 62], [218, 216, 212]][fabric.skirt];
-    const rgb = dyes[fabric.shade][1] || base;
-    coat.color.setRGB(...rgb.map(v => v / 255), THREE.SRGBColorSpace);
-    lapel.color.copy(coat.color).multiplyScalar(1.12);
+    const base=wardrobe.skirts[fabric.skirt].rgb ||
+      [[42,44,48],[96,114,133],[108,53,62],[218,216,212]][fabric.skirt];
+    const rgb=dyes[fabric.shade][1] || base;
+    coat.color.setRGB(...rgb.map(c=>c/255),THREE.SRGBColorSpace);
+    lapel.color.copy(coat.color).multiplyScalar(1.20);
+    pocket.color.copy(coat.color).multiplyScalar(1.06);
+    coatInk.color.copy(coat.color).multiplyScalar(.46);
   }
-  return {group, meshes, syncOutfit, top: 7.10, bottom: -1.49};
+  return {group,meshes,syncOutfit,top:7.10,bottom:-1.49};
 })();
