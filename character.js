@@ -23,6 +23,15 @@ const character = (() => {
       for(let i=0;i<position.count;i++)
         uv.setXY(i,.40*position.getX(i)+.27*(1-Math.abs(normal.getZ(i)))*position.getZ(i),.72*position.getY(i));
     }
+    if(material.userData.hairFiber){
+      const stride=geometry.userData.columns+1,flow=new Float32Array(3*position.count);
+      const along=vec(),previous=vec();
+      for(let i=0;i<position.count;i++){
+        const lo=i<stride?i:i-stride,hi=i+stride>=position.count?i:i+stride;
+        along.fromBufferAttribute(position,hi).sub(previous.fromBufferAttribute(position,lo)).normalize().toArray(flow,3*i);
+      }
+      geometry.setAttribute('hairFlow',new THREE.BufferAttribute(flow,3));
+    }
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = name;
     mesh.userData.character = true;
@@ -50,6 +59,7 @@ const character = (() => {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
+    g.userData.columns=cols;
     g.computeVertexNormals();
     if(closed){g.userData.seam=[cols,rows];closeNormalSeam(g,cols,rows);}
     return g;
@@ -108,16 +118,24 @@ const character = (() => {
       uniform vec3 pigment;
       void main(){
         vec3 N=normalize(gl_FrontFacing?vNormal:-vNormal);
-        float cheek=bell(abs(vLocal.x),.24,.085)*bell(vLocal.y,6.29,.09);
-        float u=${drawing?'atan(vLocal.x,vLocal.z+.07)/tau+.5':'vUv.x'};
-        SkinLayer tissue=skinAtUV(N,.045+.16*cheek,.17,0.,u,skinTiles,skinOffset);
-        tissue.color*=pigment;
-        ${drawing?`vec3 mark=texture2D(drawing,vUv).rgb/vec3(1.,.8863,.8157);
+        ${drawing?`SkinLayer tissue;
+          // The face uses the body's base complexion and the same studio response.
+          // Its broad cheek colour is painted without the leg's follicle pattern.
+          tissue.color=vec3(.934,.743,.650);
+          tissue.normal=N;
+          tissue.roughness=.57;
+          vec4 paint=texture2D(drawing,vUv);
+          if(paint.a<.75 && vLocal.z>.16)discard;
+          vec3 mark=paint.rgb/vec3(1.,.8863,.8157);
           tissue.color*=mix(vec3(1.),mark,smoothstep(.01,.14,vLocal.z));
-          tissue.roughness+=.075*(1.-mark.r);`:''}
+          tissue.roughness+=.075*(1.-mark.r);`:`float cheek=bell(abs(vLocal.x),.24,.085)*bell(vLocal.y,6.29,.09);
+          SkinLayer tissue=skinAtUV(N,.045+.16*cheek,.17,0.,vUv.x,skinTiles,skinOffset);`}
+        tissue.color*=pigment;
         vec3 lit=lightTorso(illuminateSkin(tissue,0.,1.),tissue.normal);
+        ${drawing?`float front=smoothstep(.06,.27,vLocal.z);
+          lit=mix(lit,tissue.color*(.93+.08*max(dot(N,keyLight()),0.)),.37*front);`:''}
         gl_FragColor=vec4(lit,1.);
-      }`,{...skinUniforms(drawing?2.1:2.7,.51,.31),pigment:{value:new THREE.Vector3(...pigment)},...(drawing?{drawing:{value:drawing}}:{})});
+      }`,{...skinUniforms(2.7,.51,.31),pigment:{value:new THREE.Vector3(...pigment)},...(drawing?{drawing:{value:drawing}}:{})});
   }
   const skin=skinMaterial();
   const coat=cloth('#303039'),lapel=cloth('#373541'),pocket=cloth('#363540');
@@ -391,13 +409,12 @@ const character = (() => {
       ellipse(0,0,1,1,g);p.restore();
     }
     p.fillStyle='#ffe2d0'; p.fillRect(0,0,400,440);
-    wash(114,292,52,25,'rgba(236,144,131,.23)');
-    wash(286,292,52,25,'rgba(236,144,131,.23)');
-    wash(199,313,15,16,'rgba(238,155,132,.18)');
+    wash(117,286,46,24,'rgba(236,144,131,.15)');
+    wash(283,286,46,24,'rgba(236,144,131,.15)');
     function eye(right) {
       p.save();
       if (right) { p.translate(400,1);p.scale(-1,1); }
-      p.translate(135,250);p.scale(.88,.75);p.translate(-135,-250);
+      p.translate(0,250);p.scale(1,.87);p.translate(0,-250);
       // The inner corner is lower and lighter. The upper lid trims both
       // the iris and its reflection, exactly as in the frontal design.
       const lid='M 101 246 C 114 231 145 229 159 244 Q 166 251 168 258 '+
@@ -417,6 +434,8 @@ const character = (() => {
       ellipse(right?131:141,244.5,3.0,4.0,'#fff6ea',-.28);
       ellipse(right?141:130,264,2.0,2.3,'#d4ac8b');
       ellipse(right?143:128,248.7,1.35,1.55,'#d6b5a6');
+      p.globalCompositeOperation='destination-out';
+      p.fillStyle='rgba(0,0,0,.50)';p.fillRect(92,220,82,62);
       p.restore();
       shape('M94 237 Q101 241 105 239 Q125 225 149 235 Q162 240 169 257 '+
         'Q158 245 151 243 C136 236 115 239 106 249 Q104 254 105 260 '+
@@ -430,56 +449,98 @@ const character = (() => {
       p.restore();
     }
     eye(false);eye(true);
-    shape('M201 298 Q201 305 197 311 Q196 314 201 319 Q193 316 193 313 Q195 308 201 298Z','#e0ad93');
-    line('M193.5 313.5 Q194 316 197.5 317.3','#bf8c78',.85);
-    ellipse(202.4,310,1.9,1.15,'#ffebd7',-.45);
-    wash(200,350,24,7,'rgba(218,141,129,.32)');
-    shape('M180 348 Q188 345.3 195 346.8 Q199 348 202 346.8 Q213 346 220 349 '+
-      'Q208 349 202 348.4 Q193 348.5 180 349Z','#a66d65');
-    line('M180 349 Q183 347.6 186 347.5 M215 348 Q217 348 219.5 349','#865b55',1.1);
-    ellipse(201,355.5,7.3,1.5,'#ffeadd');
+    for(const x of [192.3,207.7])wash(x,307.5,1.75,.92,'rgba(139,91,79,.52)');
+    wash(200,341.5,20,6.0,'rgba(199,123,107,.42)');
+    shape('M182 340 Q191 339.1 197 339.7 Q200 340.1 204 339.7 Q211 339.2 218 340 '+
+      'Q213 341.2 204 341.0 Q199 341.4 195 341 Q187 341 182 340Z','#956657');
+    wash(200,345.1,9,1.4,'rgba(255,236,220,.64)');
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.NoColorSpace;
     texture.anisotropy = 4;
     return texture;
   }
   const faceMat=skinMaterial(facePainting());
-  // The first rings turn underneath the jaw and into the neck. Elevating the
-  // mandibular angles towards the ears leaves a broad chin pad in profile.
+  // The anterior stations follow the original portrait. The deep posterior
+  // stations are independent of the chin and mandibular angle.
   const head=table([
-    // station, half width, front, back, front elevation, rear elevation
-    [0,.023,.105,.045,6.017,6.063],[.034,.097,.202,-.038,5.998,6.107],
-    [.063,.157,.261,-.101,6.004,6.148],[.113,.213,.290,-.188,6.036,6.197],
-    [.19,.272,.303,-.287,6.10,6.236],[.28,.326,.325,-.368,6.184,6.281],
-    [.38,.368,.338,-.427,6.28,6.353],[.49,.392,.352,-.476,6.39,6.43],
-    [.62,.396,.370,-.504,6.52,6.54],[.76,.387,.364,-.505,6.66,6.67],
-    [.89,.354,.337,-.470,6.79,6.79],[1.02,.279,.241,-.391,6.92,6.92],
-    [1.12,.129,.074,-.212,7.02,7.02],[1.155,.010,-.055,-.078,7.055,7.055]
+    [0,.026,.132,.047,5.970,6.059],[.032,.081,.213,-.038,5.932,6.104],
+    [.065,.130,.264,-.101,5.945,6.142],[.116,.180,.289,-.188,5.981,6.186],
+    [.19,.246,.305,-.290,6.052,6.220],[.28,.314,.322,-.374,6.156,6.269],
+    [.38,.362,.326,-.438,6.272,6.344],[.49,.381,.331,-.485,6.381,6.419],
+    [.62,.389,.347,-.511,6.505,6.530],[.76,.384,.350,-.508,6.648,6.668],
+    [.89,.348,.322,-.467,6.776,6.790],[1.02,.263,.233,-.383,6.904,6.915],
+    [1.12,.114,.064,-.212,6.995,7.000],[1.155,.010,-.058,-.083,7.027,7.027]
   ]);
-  function skullPoint(u,v) {
+  // Height, forward projection and half width of the nasal dorsum.
+  const nasalProfile=table([
+    [6.155,0,.057],[6.182,.001,.057],[6.197,.011,.056],[6.211,.034,.056],
+    [6.224,.041,.053],[6.239,.034,.052],[6.261,.022,.053],[6.292,.011,.051],
+    [6.325,.004,.054],[6.374,0,.055],[6.463,0,.060]
+  ]);
+  function skullPoint(u,v,detail=true) {
     const a=(u-.5)*TAU,c=Math.cos(a),h=v*1.155,forward=Math.max(0,c);
     const x=head(h,1)*Math.sin(a),f=head(h,2),b=head(h,3);
-    const y=mix(head(h,4),head(h,5),.5*(1-c));
-    let z=(f+b)/2+(f-b)/2*(c>0?c**.74:c);
-    const brow=.024*bell(Math.abs(x),.174,.104)*bell(y,6.468,.046);
-    const socket=.027*bell(Math.abs(x),.180,.110)*bell(y,6.376,.068);
-    const cheek=.028*bell(Math.abs(x),.234,.122)*bell(y,6.29,.088);
-    const ridge=.048*bell(x,0,.056)*bell(y,6.275,.130);
-    const nose=.061*bell(x,0,.053)*bell(y,6.191,.048)
-      +.022*bell(Math.abs(x),.048,.021)*bell(y,6.181,.026);
-    const lips=bell(x,0,.089)*(.017*bell(y,6.083,.014)+.022*bell(y,6.057,.016)
-      -.008*bell(y,6.071,.009));
-    z+=forward**4*(brow-socket+cheek+ridge+nose+lips);
-    const scalp=1-.19*smooth(6.44,6.79,y);
-    return vec(x*scalp,y,mix(-.069,z,scalp));
+    let y=mix(head(h,4),head(h,5),.5*(1-c));
+    const angle=bell(h,.19,.083)*bell(c,.17,.43);
+    y-=.039*angle;
+    let z=(f+b)/2+(f-b)/2*(c>0?c**.60:c);
+    const lateral=Math.abs(x),eyeHeight=6.369+.11*(lateral-.192);
+    const orbit=Math.hypot((lateral-.192)/.108,(y-eyeHeight)/.061);
+    const cheek=.018*bell(lateral,.235,.098)*bell(y,6.28,.093)
+      -.011*bell(lateral,.257,.081)*bell(y,6.152,.077);
+    const section=1/(1+1.45*(x/nasalProfile(y,2))**2);
+    const nose=nasalProfile(y,1)*section**2+.004*bell(lateral,.037,.017)*bell(y,6.206,.019)
+      -.0025*bell(lateral,.023,.009)*bell(y,6.200,.009);
+    const lips=bell(x,0,.076)*(.012*bell(y,6.114,.013)+.015*bell(y,6.085,.019)
+      -.005*bell(y,6.101,.010));
+    z+=forward**3*(cheek+(detail?1:.45)*nose+lips);
+    if(detail && c>0 && orbit<1.78)z=mix(z,globeDepth(lateral,y)+.0018,1-smooth(.85,1.78,orbit));
+    const upper=smooth(6.50,6.93,y),scalp=1-.25*upper;
+    return vec(x*scalp-.066*upper,y-.017*upper,mix(-.137,z,scalp)-.043*upper);
   }
-  const faceGeo=surface(96,80,skullPoint,true);
-  const vertices=faceGeo.attributes.position, chart=faceGeo.attributes.uv;
-  for (let i=0;i<vertices.count;i++) {
-    chart.setXY(i,(200+vertices.getX(i)*chartScale)/400,
-      1-(chartTop-vertices.getY(i))*chartScale/440);
+  function faceChart(geometry) {
+    const p=geometry.attributes.position,uv=geometry.attributes.uv;
+    for(let i=0;i<p.count;i++)uv.setXY(i,(200+p.getX(i)*chartScale)/400,
+      1-(chartTop-p.getY(i))*chartScale/440);
+    return geometry;
   }
-  add('face',faceGeo,faceMat);
+  function globeDepth(x,y){
+    const r=((x-.163)/.166)**2+((y-6.370)/.195)**2;
+    const cap=((x-.193)/.063)**2+((y-6.370)/.068)**2;
+    return .221+.090*Math.sqrt(Math.max(.15,1-r))-.105*(x-.19)+.003*Math.max(0,1-cap)**2;
+  }
+  const faceShell=surface(192,136,skullPoint,true);
+  const position=faceShell.attributes.position,normal=faceShell.attributes.normal,uv=faceShell.attributes.uv;
+  // Skin carries light across the orbital margin and the nose. Blend toward
+  // the underlying cheek plane while preserving the modeled silhouette.
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),y=position.getY(i),u=uv.getX(i),v=uv.getY(i);
+    if(position.getZ(i)<.13)continue;
+    const orbit=Math.hypot((Math.abs(x)-.192)/.129,(y-6.355)/.079);
+    const weight=Math.max(.87*(1-smooth(.8,1.65,orbit)),.54*bell(x,0,.081)*bell(y,6.243,.099));
+    if(weight<.004)continue;
+    const du=skullPoint(u+.001,v,false).sub(skullPoint(u-.001,v,false));
+    const dv=skullPoint(u,v+.001,false).sub(skullPoint(u,v-.001,false));
+    const n=vec().fromBufferAttribute(normal,i).lerp(du.cross(dv).normalize(),weight).normalize();
+    normal.setXYZ(i,n.x,n.y,n.z);
+  }
+  add('face',faceChart(faceShell),faceMat);
+  // The painted lash and lid belong to the continuous facial surface. The
+  // opening reveals a shallower, independently curved globe behind its edge.
+  const ocular=material(`
+    uniform sampler2D drawing;
+    void main(){
+      vec4 pigment=texture2D(drawing,vUv);
+      if(pigment.a>=.75)discard;
+      vec3 N=normalize(vNormal),H=normalize(keyLight()+sightLine());
+      float sheen=.085*pow(max(dot(N,H),0.),80.);
+      vec3 color=pigment.rgb*(.91+.08*max(dot(N,keyLight()),0.))+vec3(sheen);
+      gl_FragColor=vec4(color,1.);
+    }`,{drawing:faceMat.uniforms.drawing});
+  for(const side of [-1,1])add('eye-globe',faceChart(surface(48,28,(u,v)=>{
+    const x=mix(.077,.319,side>0?u:1-u),y=mix(6.296,6.446,v);
+    return vec(side*x,y,globeDepth(x,y));
+  })),ocular);
   // The helix shell is cantilevered behind the temple. Its concha faces
   // forward and out, so a portion of each ear reads in either view.
   for (const s of [-1,1]) {
@@ -502,44 +563,61 @@ const character = (() => {
   // curl around the head and break at the individual locks. A finer, darker
   // root follows the same part from crown through the ends of the back fall.
   function hairPaint(strand=false) {
-    return material(`
-      uniform float strand;
+    const m=material(`
+      uniform float strand; varying vec3 fiberFlow;
       void main(){
         vec3 N=normalize(gl_FrontFacing?vNormal:-vNormal),V=sightLine();
-        vec3 T=dFdx(vPoint)*dFdy(vUv.x)-dFdy(vPoint)*dFdx(vUv.x);
-        T=normalize(T+vec3(0.,1.e-9,0.));
-        vec3 up=normalize(vec3(.012,1.,.005)-N*dot(vec3(.012,1.,.005),N)+vec3(1.e-6));
-        if(dot(T,up)<0.)T=-T;
-        T=normalize(mix(T,up,.42+.50*smoothstep(6.19,6.51,vLocal.y)));
-        float a=atan(vLocal.x,vLocal.z+.085);
-        float stream=a*4.3+.13*sin(a*3.+vLocal.y*1.14);
-        float yarn=mix(stream*33.,vUv.x*17.,strand);
-        float fibres=.5*band(yarn)+.29*band(2.43*yarn+.09*sin(vLocal.y));
-        float ribbons=.5+.5*cos(tau*stream+.53*sin(2.7*stream));
-        float edge=strand*pow(abs(vUv.x*2.-1.),4.);
-        vec3 light=keyLight(),H=normalize(V+light);
-        float facing=max(0.,dot(N,V)),nl=.64+.36*max(0.,dot(N,light));
-        float th=dot(T,H);
-        float sheen=exp(-35.*(th-.11)*(th-.11))+.32*exp(-90.*(th+.16)*(th+.16));
-        vec3 color=vec3(.178,.165,.174)*(.77+.23*ribbons+.11*fibres-.17*edge)*nl;
-        vec3 rimH=normalize(V+normalize(vec3(.72,.55,-.89)));
-        float rimT=dot(T,rimH)-.07;
-        color+=vec3(.040,.044,.051)*exp(-24.*rimT*rimT)*max(0.,dot(N,edgeLight()));
-        color+=vec3(.075,.069,.068)*sheen*(.53+.47*ribbons)*(.6+.4*nl);
-        color+=studioReflection(reflect(-V,N),.47)*(.032+.058*pow(1.-facing,2.));
+        vec3 T=normalize(fiberFlow-N*dot(fiberFlow,N)+vec3(1.e-7));
+        float a=atan(vLocal.x,vLocal.z+.090);
+        float sweep=a+.10*sin(2.4*a+vLocal.y*.64);
+        float stream=sweep*2.8+.27*sin(1.9*sweep);
+        float fibres=.6*band(mix(stream*37.,vUv.x*31.,strand))+.25*band(stream*104.);
+        float value=noise(vec2(stream*1.85,vLocal.y*.68));
+        float lanes=4.1*sweep+.24*sin(8.*sweep)+.08*sin(14.7*sweep+.4*vLocal.y);
+        float cleft=pow(.5+.5*cos(tau*lanes),16.)*(.32+.68*(1.-smoothstep(6.31,6.90,vLocal.y)));
+        float edge=strand*pow(abs(2.*vUv.x-1.),5.);
+        vec3 L=keyLight(),H=normalize(V+L);
+        float nl=max(0.,dot(N,L)),facing=max(0.,dot(N,V)),th=dot(T,H);
+        float sheen=exp(-30.*(th-.05)*(th-.05))+.18*exp(-105.*(th+.18)*(th+.18));
+        vec3 color=vec3(.151,.138,.154)*(.80+.18*nl+.15*value+.050*fibres-.11*edge-.17*cleft);
+        color+=vec3(.118,.108,.125)*sheen*(.48+.50*nl)*(.78+.22*value);
+        float grain=strand*(.7*band(3.4*vUv.x+.12*sin(vUv.y*7.))+.3*band(7.9*vUv.x+.21*vUv.y));
+        vec3 overhead=normalize(V+normalize(vec3(-.38,.88,.60)));
+        float ht=dot(T,overhead)-.09;
+        color+=vec3(.076,.068,.083)*exp(-64.*ht*ht)*(.46+.50*nl)*(.80+.20*grain);
+        color+=vec3(.008,.007,.008)*grain;
+        vec3 strip=normalize(V+edgeLight());
+        float st=dot(T,strip)-.04;
+        color+=vec3(.086,.079,.094)*exp(-32.*st*st)*max(dot(N,edgeLight()),0.)*(.67+.34*value-.45*cleft);
+        color+=studioReflection(reflect(-V,N),.52)*(.028+.050*pow(1.-facing,2.));
         gl_FragColor=vec4(color,1.);
       }`,{strand:{value:strand?1:0}});
+    m.userData.hairFiber=true;
+    m.vertexShader=bindVertex.replace('varying vec2 vUv;','attribute vec3 hairFlow; varying vec3 fiberFlow; varying vec2 vUv;')
+      .replace('vLocal=bindPoint;','vLocal=bindPoint; fiberFlow=mat3(modelMatrix)*hairFlow;');
+    return m;
   }
-  const hair=hairPaint(),strand=hairPaint(true),hairline=hair;
-  const domeY=6.447,domeH=.653,domeX=.461;
-  function dome(a,p,lift=0) {
-    const sp=Math.sin(p),cp=Math.cos(p),c=Math.cos(a);
-    const brow=.052*smooth(.67,1.45,p)*Math.max(0,c)**1.3;
-    const radius=.493+.102*smooth(-.1,.92,-c);
-    return vec((domeX+lift)*sp*Math.sin(a)-.037*cp**3,
-      domeY+(domeH+lift)*cp,-.069+(radius+lift-brow)*sp*c-.039*cp);
+  const hair=hairPaint(),strand=hairPaint(true),hairline=material(`void main(){
+    gl_FragColor=vec4(.105,.096,.114,1.);
+  }`);
+  const domeY=6.430,domeH=.631;
+  // Coronal sections through a swept part, parietal width and lower occiput.
+  // Each station specifies width, temple depth and the front and back limits.
+  const crown=table([
+    [0,0,-.143,-.143,-.143],[.25,.125,-.135,-.011,-.281],
+    [.54,.259,-.118,.122,-.418],[.82,.356,-.094,.241,-.521],
+    [1.08,.417,-.067,.320,-.580],[1.34,.443,-.052,.368,-.599],
+    [1.55,.439,-.046,.373,-.587],[1.77,.428,-.044,.369,-.571],
+    [2.1,.404,-.058,.339,-.535]
+  ]);
+  const partX=p=>-.070*Math.max(0,Math.cos(p))**2;
+  function dome(a,p,lift=0){
+    const c=Math.cos(a),sn=Math.sin(a),w=crown(p,1),temple=crown(p,2);
+    const depth=c>=0?(crown(p,3)-temple)*c**.80:(temple-crown(p,4))*c;
+    return vec(partX(p)+(w+lift*Math.sin(p))*sn,domeY+(domeH+lift)*Math.cos(p),
+      temple+depth+lift*Math.sin(p)*c);
   }
-  const capBottom=a=>6.43+.235*smooth(-.22,.88,Math.cos(a));
+  const capBottom=a=>6.435+.245*smooth(-.20,.86,Math.cos(a));
   const polar=y=>Math.acos(clamp((y-domeY)/domeH,-1,1));
   const curtainStart=1.66, curtainArc=TAU-2*curtainStart;
   add('hair-crown',surface(64,36,(u,v)=>{
@@ -548,21 +626,28 @@ const character = (() => {
   }),hair);
 
   // The back uses the same head ring at its top. Below the ears the whole
-  // curtain gradually sweeps behind the shoulder caps and broadens at the hem.
+  // curtain sweeps behind the shoulders and turns inward toward the ends.
   const curtain = table([
     [3.88,.529,-.575,-.708], [4.01,.552,-.526,-.656],
     [4.22,.579,-.479,-.603],[4.55,.595,-.430,-.552],[4.97,.585,-.399,-.527],
-    [5.36,.557,-.365,-.553],[5.66,.523,-.292,-.576],
-    [5.90,.493,-.224,-.605],[6.15,.473,-.148,-.644],[6.44,.461,-.069,-.659]
+    [5.36,.557,-.365,-.548],[5.66,.518,-.266,-.551],
+    [5.90,.478,-.187,-.558],[6.15,.445,-.108,-.568],[6.44,.439,-.048,-.585]
+  ]);
+  const cutEdge=table([
+    [0,.042],[.028,.017],[.061,-.003],[.079,-.012],[.089,.014],[.130,.003],
+    [.151,-.025],[.163,.013],[.209,.011],[.254,-.007],[.270,-.021],[.284,.019],
+    [.323,.009],[.372,-.002],[.389,-.034],[.400,.015],[.438,.007],[.461,-.006],
+    [.497,-.016],[.522,.020],[.553,.013],[.606,-.017],[.624,-.036],[.639,.019],
+    [.676,.011],[.695,-.001],[.717,.011],[.751,-.010],[.777,-.022],[.794,.019],
+    [.837,.008],[.878,-.006],[.898,-.026],[.909,.013],[.951,.007],[1,.040]
   ]);
   function backHair(u,v) {
     const a=curtainStart+u*curtainArc, s=Math.sin(a), c=Math.cos(a), crownY=capBottom(a);
-    const scallop=Math.abs(Math.sin(9.5*Math.PI*u+.75*Math.sin(12.4*u)));
-    const tip=3.94+.20*Math.abs(s)**3+.14*scallop**2+.055*Math.sin(19.2*u+.4);
+    const tip=3.968+.112*Math.abs(s)**2+cutEdge(u,1);
     const y=mix(tip,crownY,v), w=curtain(y,1), edge=curtain(y,2), rear=curtain(y,3);
-    const groove=(.009*Math.cos(12*TAU*u+1.2*(1-v))+.005*Math.cos(19*TAU*u-.6))*
-      (1-smooth(.77,1,v));
-    const tuck=.026*(1-smooth(0,.14,v))*Math.abs(s);
+    const lane=u+.016*Math.sin(1.7*TAU*u+v*2.4)+.008*Math.sin(3.8*TAU*u-1.2*v);
+    const groove=(.016*Math.cos(4.3*TAU*lane)+.007*Math.cos(7.8*TAU*lane-.59))*(1-smooth(.72,1,v));
+    const tuck=.084*(1-smooth(0,.26,v))*(.62+.38*Math.abs(s));
     const p=vec((w+groove-tuck)*s,y,edge+(edge-rear+groove)*c);
     return p.lerp(dome(a,polar(y)),smooth(6.15,6.42,y));
   }
@@ -577,21 +662,39 @@ const character = (() => {
   // Overlapping tapered sections turn towards different points along the
   // blunt cut. They carry the same longitudinal grain all the way to the tip.
   const backLocks=[];
-  for (const [i,middle] of [.028,.083,.143,.218,.285,.357,.424,.502,.581,.643,.719,.787,.862,.923,.971].entries()) {
-    const length=.055+.112*Math.sin(i*2.28)+.095*Math.cos(i*1.06);
-    const halfWidth=.033+.01*Math.cos(i*1.7);
+  const backSections=[
+    [.055,.029,.055,.011],[.127,.037,.036,-.022],[.219,.041,.062,.018],
+    [.311,.031,.031,-.019],[.402,.037,.048,.026],[.494,.029,.039,.014],
+    [.587,.044,.057,-.023],[.683,.035,.043,.021],[.778,.043,.053,-.020],
+    [.870,.035,.037,.016],[.953,.027,.058,-.013],
+    [.174,.009,.090,.025],[.457,.011,.076,-.017],[.733,.008,.087,.023]
+  ];
+  for(const [i,[middle,halfWidth,length,bend]] of backSections.entries()){
+    // Four principal sections start at the part and continue over the
+    // occiput. The remaining wisps emerge at staggered heights below them.
+    const fromCrown=[0,3,6,10].includes(i),anchor=fromCrown?.60:1;
     const lock=(u,v)=>{
-      const q=2*u-1,root=smooth(0,.23,1-v),taper=(.028+.972*smooth(0,.28,v))*(.03+.97*root);
-      const flow=.018*Math.sin(Math.PI*v+i*.75)*(1-v);
-      const along=middle+flow+q*halfWidth*taper;
-      const p=backHair(along,v),a=curtainStart+along*curtainArc;
-      const lift=mix(-.003,.008+(.023+.017*Math.cos(i))*(1-q*q)*Math.sin(Math.PI*v)
-        +.023*(1-smooth(0,.25,v)),root);
+      const q=2*u-1,t=Math.min(1,v/anchor),upper=fromCrown?Math.max(0,(v-anchor)/(1-anchor)):0;
+      const root=fromCrown?1-smooth(.57,1,upper):1-smooth(.64,1,t);
+      const taper=.001+.999*smooth(0,.31,t)*root;
+      const flow=bend*Math.sin(1.16*Math.PI*t+i*.27)*(1-t);
+      const gather=(.50-middle)*.15*(1-smooth(0,.28,t));
+      const along=middle+flow+gather+q*halfWidth*taper*(fromCrown?1.35:1);
+      const a=curtainStart+along*curtainArc,across=1-q*q;
+      const lift=.002+root*(fromCrown?.013:.007)*across*(.52+.48*Math.sin(Math.PI*v));
+      if(upper>0){
+        const p=mix(polar(capBottom(a)),.071+.009*i,upper);
+        const fan=(.19+.04*Math.sin(i))*smooth(0,.90,upper)+.055*Math.sin(Math.PI*upper)**2;
+        return dome(a+fan,p,lift);
+      }
+      const rootV=fromCrown?1:.79+.18*(.5+.5*Math.sin(2.38*i));
+      const p=backHair(along,t*rootV);
       p.x+=lift*Math.sin(a);p.z+=lift*Math.cos(a);
-      p.y-=length*(1-smooth(0,.53,v));return p;
+      const feather=length*(1-smooth(0,.36,t));
+      p.y-=feather;p.z+=.53*feather*Math.cos(a);return p;
     };
-    const m=add('back-hair-section',surface(8,27,lock),strand);
-    backLocks.push({mesh:m,point:t=>lock(.5,1-t),middle});
+    const m=add('back-hair-section',surface(10,fromCrown?55:30,lock),strand);
+    backLocks.push({mesh:m,point:t=>lock(.5,anchor*(1-t)),middle});
   }
   for(const s of [-1,1]) {
     add('side-hair-return',surface(18,42,(u,v)=>{
@@ -619,37 +722,40 @@ const character = (() => {
   const fringeEdge=table([
     [75,268],[96,247],[108,243],[117,212],[121,201],[125,239],[130,230],
     [141,194],[150,162],[154,208],[159,226],[166,242],[168,201],
-    [176,226],[185,243],[187,229],[195,243],[207,245],[214,246],
+    [176,226],[185,243],[187,229],[195,238],[207,245],[214,240],
     [219,216],[221,239],[227,223],[232,194],[234,239],[241,225],
     [249,161],[257,190],[265,213],[271,223],[276,238],[279,204],
     [286,222],[295,242],[304,251],[325,269]
   ]);
   const partLines=[75,105,125,149,167,186,215,233,249,276,296,325];
-  const castShadow=new Path2D();
-  for(let k=0;k<partLines.length-1;k++) {
-    const left=partLines[k], right=partLines[k+1];
-    function fringePoint(u,v) {
-      const px=mix(left,right,u), x=(px-200)/chartScale;
-      const endY=chartTop-(fringeEdge(px,1)-2)/chartScale, endP=polar(endY);
-      const endA=Math.asin((x+.037*Math.cos(endP)**3)/(domeX*Math.sin(endP)));
-      const t=1-v, p=mix(.085,endP,t);
-      const a=endA+(.08+.09*endA)*Math.sin(Math.PI*t);
-      const lift=.002+(.003+.0055*Math.sin(Math.PI*u))*smooth(.04,.39,t);
+  const hairShadow=new Path2D();
+  const fringeLocks=[];
+  for(let i=0;i<partLines.length-1;i++){
+    const left=partLines[i],right=partLines[i+1];
+    function fringePoint(u,v){
+      const t=1-v,px=mix(left,right,u),x=(px-200)/chartScale;
+      const endP=polar(chartTop-(fringeEdge(px,1)-3.7)/chartScale);
+      const endA=Math.asin(clamp((x-partX(endP))/crown(endP,1),-.999,.999));
+      const p=mix(.046+.007*(i%3),endP,t);
+      const a=endA+(.09+.12*endA)*Math.sin(Math.PI*t)+.12*endA*(1-t);
+      const rib=Math.sin(Math.PI*u);
+      const lift=(.003+.004*(i%3)+.008*rib)*smooth(.04,.42,t)+.005*rib*Math.sin(Math.PI*t);
       return dome(a,p,lift);
     }
-    const cols=Math.max(10,Math.ceil((right-left)/1.15));
-    add(k===5?'centre-fringe':'fringe',surface(cols,48,fringePoint),strand);
-    // The leaf edge on the forehead casts one thin, warm shadow.
-    for(let i=0;i<=cols;i++) {
-      const tip=fringePoint(i/cols,0);
-      const x=200+(tip.x+.004)*chartScale, y=(chartTop-tip.y+.010)*chartScale;
-      if(i===0 && k===0)castShadow.moveTo(x,y);else castShadow.lineTo(x,y);
+    const cols=Math.max(12,Math.ceil((right-left)/1.0));
+    const mesh=add(i===5?'centre-fringe':'fringe',surface(cols,52,fringePoint),strand);
+    fringeLocks.push({mesh,point:t=>fringePoint(.52,.20*(1-t))});
+    const tip=fringePoint(0,0);
+    hairShadow.moveTo(200+tip.x*chartScale,120);
+    for(let k=0;k<=cols;k++){
+      const end=fringePoint(k/cols,0);
+      hairShadow.lineTo(200+(end.x+.003)*chartScale,(chartTop-end.y+.004)*chartScale);
     }
+    hairShadow.lineTo(right,120);hairShadow.closePath();
   }
-  castShadow.lineTo(330,76);castShadow.lineTo(71,76);castShadow.closePath();
-  const drawing=faceMat.uniforms.drawing.value, pen=drawing.image.getContext('2d');
+  const drawing=faceMat.uniforms.drawing.value,pen=drawing.image.getContext('2d');
   pen.save();pen.globalCompositeOperation='multiply';
-  pen.fillStyle='rgba(192,139,125,.27)';pen.fill(castShadow);pen.restore();
+  pen.fillStyle='rgba(187,139,127,.20)';pen.fill(hairShadow);pen.restore();
   drawing.needsUpdate=true;
 
   // Hair sweeps backward over the temporal bone and meets the upper helix.
@@ -684,8 +790,8 @@ const character = (() => {
       const w=width(t,1)*(.018+.982*smooth(0,.12,t));
       p.addScaledVector(across,q*w).addScaledVector(facing,.013*(1-q*q)*Math.min(1,w/.04));
       if(p.y>6.43){
-        const theta=polar(p.y),cp=Math.cos(theta);
-        const a=Math.atan2((p.x+.037*cp**3)/domeX,(p.z+.069+.039*cp)/.49);
+        const theta=polar(p.y);
+        const a=Math.atan2((p.x-partX(theta))/Math.max(.01,crown(theta,1)),(p.z-crown(theta,2))/.46);
         const raised=.003+.006*(1-q*q);
         p.lerp(dome(a,theta,raised),smooth(6.43,6.70,p.y));
       }
@@ -695,13 +801,13 @@ const character = (() => {
   }
   for (const s of [-1,1]) {
     const d=s>0?.019:0;
-    tress('temple-lock',[[.148,6.974,.117],[.323,6.82,.236],[.368,6.61,.247],
-      [.384,6.42,.235],[.377,6.16,.217],[.360,5.95,.188],[.327,5.77+d,.159]],
-      [.037,.060,.060,.053,.036,.017,.001],s);
+    tress('temple-lock',[[.108,7.004,.037],[.287,6.84,.222],[.355,6.60,.269],
+      [.365,6.42,.260],[.360,6.18,.245],[.345,5.974,.211],[.321,5.76+d,.168]],
+      [.040,.073,.072,.060,.045,.031,.001],s);
     tress('chest-length-lock',[[.265,6.90,.081],[.412,6.65,.155],[.429,6.32,.153],
-      [.434,5.99,.174],[.459,5.73,.193],[.489,5.57,.277],
-      [.529,5.39,.374],[.550,5.17+d,.405]],
-      [.022,.036,.036,.034,.033,.035,.021,.001],s);
+      [.425,6.10,.177],[.425,5.980,.187],[.418,5.874,.192],
+      [.405,5.774,.197],[.390,5.700+d,.204]],
+      [.026,.048,.051,.038,.028,.020,.010,.0005],s);
     // A separate flyaway tracks the edge of the back fall in silhouette.
     tress('loose-side-strand',[[.377,6.80,-.124],[.462,6.46,-.142],[.485,6.02,-.210],
       [.533,5.65,-.321],[.605,5.11,-.392],[.635,4.65,-.406],[.584,4.19,-.445]],
@@ -713,15 +819,6 @@ const character = (() => {
       [.572,5.52,-.33],[.620,5.08,-.40],[.646,4.68,-.45],[.630,4.33+d,-.50]],
       [.005,.011,.014,.014,.011,.007,.0007],s);
   }
-  // Inset calligraphic part lines follow meridians out from the whorl.
-  for (const a of [-2.74,-2.06,-1.53,-1.19,-.70,-.33,.25,.68,1.09,1.51,2.12,2.73]) {
-    const ps=Array.from({length:8},(_,i)=>{
-      const t=i/7, polarAngle=mix(.066,Math.cos(a)>.25?.59:1.40,t);
-      return dome(a+.085*Math.sin(Math.PI*t),polarAngle,.003).toArray();
-    });
-    stroke('hair-part-lines',ps,.0025,hairline);
-  }
-
   for (const [mat,batch] of strokes) {
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(batch.pos,3));
@@ -764,6 +861,8 @@ const character = (() => {
     return vec(x,y,front(x,y)+.055);
   },2,1.05,110,5.6,.55,.061,'bow'));
   const freeGuides=new Map();
+  for(const {mesh,point} of fringeLocks)
+    freeGuides.set(mesh,guide(point,2,.11,165,11,.09,.010));
   for(const {mesh,point} of freeLocks){
     let first=0;while(first<.8 && point(first).y>6.40)first+=.02;
     freeGuides.set(mesh,guide(t=>point(mix(first,1,t)),4,.88,56,4.9,.60,.23,'lock'));
