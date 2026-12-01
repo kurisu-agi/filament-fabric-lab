@@ -200,7 +200,7 @@ html:not(:lang(zh)) .immersive #immersiveToggle:focus-visible{width:220px}
 <section class="group settings"><h2>材质调节</h2><label for="denier">纱线粗细<output id="denValue" for="denier">20 D</output></label><input type="range" id="denier" min="8" max="60" step="1" value="20" style="--fill: 23.076923076923077%;"><label for="elastic">弹性<output id="elasticValue" for="elastic">65%</output></label><input type="range" id="elastic" min="20" max="95" value="65" style="--fill: 60%;"></section>
 <section class="group feedback"><div class="tension-title"><h2>拉伸张力</h2><output id="strain">0%</output></div><div class="meter" aria-hidden="true"></div><p id="condition"><i></i><span>织物完好</span></p></section>
 </div><div id="skirtPanel" role="tabpanel" aria-labelledby="skirtTab" hidden=""><fieldset class="choice-group"><legend>裙形</legend><div id="cutChoices" class="cut-choices"></div></fieldset><fieldset class="choice-group"><legend>裙面染色</legend><div id="shadeChoices" class="dye-choices"></div></fieldset><h2 class="choice-title">面料与底色</h2><div class="swatches" id="skirtSwatches"></div><p class="material-behavior" id="skirtBehavior"></p></div>
-</dialog><dialog id="guide"><form method="dialog"><button class="x" aria-label="关闭"><svg><use href="#closeIcon"></use></svg></button><div class="english">Filament</div><h2>操作指南</h2><dl><dt>戳按与回弹</dt><dd>选择「戳按」，按住腿、脚底或裙面逐渐加力，松手观察回弹。压感笔可直接控制力度。在材质面板勾选「只看皮肤」可观察裸肤。</dd><dt>拉扯检验</dt><dd>选择「拉扯」后按住并拖动丝袜或短裙。工具栏下的百分比表示相对张力。横拉、斜拉或提起裙摆可观察不同方向的阻力，越靠近腰头，位移越小。松手后织物回落或回缩，反复拉扯也会保留原有织纹。</dd><dt>撕扯织物</dt><dd>选择「撕扯」，按住完好纱面或破口边缘，向旁边轻拖。松手后，织物会回弹并重新贴合腿面。</dd><dt>牵动裙摆</dt><dd>选择「撕扯」，捏住裙摆下缘向侧面拖动，观察附近的褶皱展开。松手后，裙摆会落下并逐渐收稳。</dd><dt>站姿与搭配</dt><dd>点「站姿」切换姿态。在左下角打开材质面板，可搭配丝袜织法与颜色，或单独更换短裙面料和裙形。</dd><dt>旋转模型</dt><dd>点「旋转」后拖动模型或空白背景，可水平环绕、上下俯仰。「脚底」会对准两脚的足底，再点一次回到全景。也可在模型上用鼠标右键或按住 Shift 拖动。<span class="guide-views"><button type="button" data-view="0">回到正面</button><button type="button" data-view="1">查看侧面</button></span></dd><dt>放大与移动</dt><dd>鼠标指向细节并滚动可连续缩放，按住中键或 Alt 拖动可平移。触屏用双指开合缩放、并拢滑动平移。点右下角的扳手可调节倍率或回到全景。键盘聚焦模型后按 +、− 缩放，0 复位。</dd><dt>观察抽丝</dt><dd>越接近极限，织物的摩擦声越紧。超过材质承受范围，丝袜和裙面会沿各自的织纹破裂。切换视角可观察破口，点按画面下方的「复原」即可复原。弯箭头可撤销最近一次破损，也可按 Ctrl / ⌘ + Z。扳手设置里可以调整风、侧光、声音和触觉。</dd><dt>键盘操作</dt><dd>用 Tab 聚焦模型，方向键旋转视角。按住空格抓住织物，用方向键拉伸，松开空格释放。拉伸时按 1 可固定手套，再按一次松开。按 R 或 2 修复。</dd></dl><button class="repair">开始体验</button></form></dialog>
+</dialog><dialog id="guide"><form method="dialog"><button class="x" aria-label="关闭"><svg><use href="#closeIcon"></use></svg></button><div class="english">Filament</div><h2>操作指南</h2><dl><dt>戳按与回弹</dt><dd>选择「戳按」，按住腿、脚底或裙面逐渐加力，松手观察回弹。压感笔可直接控制力度。在材质面板勾选「只看皮肤」可观察裸肤。</dd><dt>拉扯检验</dt><dd>选择「拉扯」后按住并拖动丝袜或短裙。工具栏下的百分比表示相对张力。横拉、斜拉或提起裙摆可观察不同方向的阻力，越靠近腰头，位移越小。松手后织物回落或回缩，反复拉扯也会保留原有织纹。</dd><dt>撕扯织物</dt><dd>选择「撕扯」，按住完好纱面或破口边缘，向旁边轻拖。松手后，织物会回弹并重新贴合腿面。</dd><dt>牵动裙摆</dt><dd>选择「撕扯」，捏住裙摆下缘向侧面拖动，观察附近的褶皱展开。松手后，裙摆会落下并逐渐收稳。</dd><dt>站姿与搭配</dt><dd>点「站姿」切换姿态。在左下角打开材质面板，可搭配丝袜织法与颜色，或单独更换短裙面料和裙形。</dd><dt>旋转模型</dt><dd>选择「旋转」后拖动模型或背景。左右拖动带动转台，裙摆会滞后，停下后回摆。上下拖动调整俯仰角。「脚底」对准两脚的足底，再点一次回到全景。也可右键或按住 Shift 拖动。<span class="guide-views"><button type="button" data-view="0">回到正面</button><button type="button" data-view="1">查看侧面</button></span></dd><dt>放大与移动</dt><dd>鼠标指向细节并滚动可连续缩放，按住中键或 Alt 拖动可平移。触屏用双指开合缩放、并拢滑动平移。点右下角的扳手可调节倍率或回到全景。键盘聚焦模型后按 +、− 缩放，0 复位。</dd><dt>观察抽丝</dt><dd>越接近极限，织物的摩擦声越紧。超过材质承受范围，丝袜和裙面会沿各自的织纹破裂。切换视角可观察破口，点按画面下方的「复原」即可复原。弯箭头可撤销最近一次破损，也可按 Ctrl / ⌘ + Z。扳手设置里可以调整风、侧光、声音和触觉。</dd><dt>键盘操作</dt><dd>用 Tab 聚焦模型，方向键旋转视角。按住空格抓住织物，用方向键拉伸，松开空格释放。拉伸时按 1 可固定手套，再按一次松开。按 R 或 2 修复。</dd></dl><button class="repair">开始体验</button></form></dialog>
 <button id="immersiveToggle" class="round" type="button" title="进入沉浸模式" aria-label="进入沉浸模式"><span class="immersive-face"><svg aria-hidden="true"><use href="#immersiveIcon"></use></svg><span>退出沉浸</span></span></button></section></main>
 <script>
 // Each row contains English, Japanese, Korean, Spanish, Russian, French and Arabic, in menu order.
@@ -281,7 +281,7 @@ const i18n=(()=>{
   "站姿与搭配":["Poses and styling","ポーズとコーディネート","자세와 조합","Posturas y combinaciones","Позы и сочетания","Poses et associations","الوقفات وتنسيق الملابس"],
   "点「站姿」切换姿态。在左下角打开材质面板，可搭配丝袜织法与颜色，或单独更换短裙面料和裙形。":["Choose Pose to change the stance. Open Materials at the bottom left to combine hosiery knits and colors, or change the skirt fabric and cut independently.","「ポーズ」で立ち方を変更できます。左下の素材パネルでストッキングの編み方と色を組み合わせたり、スカートの生地や形だけを変えたりできます。","‘자세’로 서 있는 모양을 바꿉니다. 왼쪽 아래 소재 패널에서 스타킹의 편직과 색을 조합하거나 스커트의 원단과 실루엣을 따로 바꿀 수 있습니다.","Usa Postura para cambiar la posición. Abre Materiales abajo a la izquierda para combinar el punto y el color de las medias, o cambiar por separado el tejido y el corte de la falda.","Выберите «Поза», чтобы изменить стойку. Откройте материалы внизу слева, чтобы сочетать вязку и цвет колготок или отдельно менять ткань и крой юбки.","Choisissez « Pose » pour changer de position. Ouvrez « Matières » en bas à gauche pour associer la maille et la couleur des collants, ou changer indépendamment le tissu et la coupe de la jupe.","اختر «الوقفة» لتغيير وضعية الجسم. افتح «الخامات» أسفل اليسار لتنسيق حياكة الجوارب وألوانها أو لتغيير نسيج التنورة وقصّتها على حدة."],
   "旋转模型":["Orbit the model","モデルを回して見る","모델 회전","Girar el modelo","Осмотр со всех сторон","Faire pivoter le modèle","تدوير النموذج"],
-  "点「旋转」后拖动模型或空白背景，可水平环绕、上下俯仰。「脚底」会对准两脚的足底，再点一次回到全景。也可在模型上用鼠标右键或按住 Shift 拖动。":["Choose Orbit and drag the model or the background to move around it and tilt up or down. Soles brings both soles into view. Select it again for the full view. You can also right-drag on the model or hold Shift while dragging.","「回転」を選び、モデルか背景をドラッグすると、横からも上下からも見られます。「足裏」で両足の裏を表示し、もう一度押すと全体表示に戻ります。モデル上の右ドラッグや Shift を押しながらのドラッグでも回転できます。","‘회전’을 선택하고 모델이나 배경을 드래그하면 주위를 돌거나 위아래로 기울일 수 있습니다. ‘발바닥’을 누르면 양쪽 발바닥이 보이고, 다시 누르면 전체 보기로 돌아갑니다. 모델 위에서 마우스 오른쪽 버튼이나 Shift를 누른 채 드래그해도 됩니다.","Elige Girar y arrastra el modelo o el fondo para rodearlo e inclinar la vista. Plantas muestra las plantas de ambos pies. Pulsa de nuevo para volver a la vista general. También puedes arrastrar sobre el modelo con el botón derecho o con Mayús pulsada.","Выберите «Вращать» и перетащите модель или фон, чтобы обойти модель или наклонить обзор. «Подошвы» показывает обе стопы снизу. Нажмите ещё раз для общего плана. Можно также тянуть правой кнопкой мыши или с зажатой Shift.","Choisissez « Pivoter » et faites glisser le modèle ou le fond pour tourner autour et incliner la vue. « Plantes » montre le dessous des deux pieds. Appuyez de nouveau pour revenir à la vue d’ensemble. Vous pouvez aussi glisser avec le bouton droit ou en maintenant Maj.","اختر «تدوير» واسحب النموذج أو الخلفية للدوران حوله وإمالة زاوية الرؤية. يعرض «باطن القدمين» أسفل القدمين معًا. اضغط عليه مرة أخرى للعودة إلى المنظر الكامل. يمكنك أيضًا السحب بزر الفأرة الأيمن أو أثناء الضغط على Shift."],
+  "选择「旋转」后拖动模型或背景。左右拖动带动转台，裙摆会滞后，停下后回摆。上下拖动调整俯仰角。「脚底」对准两脚的足底，再点一次回到全景。也可右键或按住 Shift 拖动。":["Choose Orbit and drag the model or background. Drag sideways to turn the stand. The hem lags and swings back when you stop. Drag up or down to tilt the view. Select Soles to see both soles, then select it again for the full view. You can also right-drag or hold Shift while dragging.","「回転」を選び、モデルか背景をドラッグします。左右に回すと裾が少し遅れて動き、止めると揺り戻します。上下にドラッグすると視点が傾きます。「足裏」で両足の裏を表示し、もう一度押すと全体表示に戻ります。右ドラッグや Shift を押しながらのドラッグでも回転できます。","‘회전’을 선택하고 모델이나 배경을 드래그하세요. 좌우로 돌리면 치맛자락이 뒤따라오고, 멈추면 반대로 흔들립니다. 위아래로 드래그하면 보는 각도가 바뀝니다. ‘발바닥’을 누르면 양쪽 발바닥이 보이고, 다시 누르면 전체 보기로 돌아갑니다. 마우스 오른쪽 버튼이나 Shift를 누른 채 드래그해도 됩니다.","Elige Girar y arrastra el modelo o el fondo. Al girar la base de lado a lado, el bajo de la falda se retrasa y oscila al parar. Arrastra hacia arriba o abajo para inclinar la vista. Pulsa Plantas para ver ambos pies desde abajo y vuelve a pulsar para recuperar la vista general. También puedes arrastrar con el botón derecho o con Mayús.","Выберите «Вращать» и тяните модель или фон. При повороте подставки влево или вправо подол отстаёт, а при остановке качается обратно. Тяните вверх или вниз, чтобы наклонить обзор. Нажмите «Подошвы», чтобы увидеть обе стопы снизу, и ещё раз для общего плана. Также можно тянуть правой кнопкой мыши или с зажатой Shift.","Choisissez « Pivoter » et faites glisser le modèle ou le fond. Un geste horizontal fait tourner le socle. Le bas de la jupe suit avec un léger retard et oscille à l’arrêt. Un geste vertical incline la vue. Appuyez sur « Plantes » pour voir les deux pieds par-dessous, puis de nouveau pour revenir à la vue d’ensemble. Le glissement avec le bouton droit ou la touche Maj fonctionne aussi.","اختر «تدوير» واسحب النموذج أو الخلفية. اسحب أفقيًا لتدوير القاعدة. تتأخر حافة التنورة قليلًا ثم تتأرجح عند التوقف. اسحب لأعلى أو لأسفل لإمالة زاوية الرؤية. اضغط على «باطن القدمين» لرؤية القدمين من أسفل، واضغط مجددًا للعودة إلى المنظر الكامل. يمكنك أيضًا السحب بزر الفأرة الأيمن أو أثناء الضغط على Shift."],
   "回到正面":["Return to front","正面に戻す","정면으로 돌아가기","Volver al frente","Вернуться к виду спереди","Revenir de face","العودة إلى الأمام"],
   "查看侧面":["View from the side","側面を見る","측면 보기","Ver de perfil","Посмотреть сбоку","Voir de profil","العرض من الجانب"],
   "放大与移动":["Zoom and pan","ズームと移動","확대·축소 및 이동","Zoom y desplazamiento","Масштаб и сдвиг","Zoom et déplacement","التكبير وتحريك المنظر"],
@@ -4443,14 +4443,14 @@ const hosieryResponse=[
  {name:'细罗纹针织',note:'凸棱分散压力，松手后逐渐复圆；强拉会沿纵向脱圈。',depth:.090,radius:.178,rate:15,damp:.90,fold:.092,spread:1.34,limit:1.32,stretch:1.10,coupling:1.28}
 ];
 const skirtResponse=[
- {name:'羊毛混纺',note:'厚褶把压力分散到两侧，断边留有绒纤维。',depth:.178,radius:.235,rate:12,damp:.94,fold:.13,spread:1.17,limit:.89,stretch:.84,coupling:1.10},
- {name:'精纺斜纹',note:'沿斜纹牵动相邻褶面，斜拉时更容易沿纹开裂。',depth:.217,radius:.204,rate:17,damp:.80,fold:.08,spread:1.25,limit:.81,stretch:1.03,coupling:.96},
- {name:'磨毛法兰绒',note:'压痕宽而柔软，回落较慢，撕开后边缘松散。',depth:.237,radius:.243,rate:9,damp:.92,fold:.14,spread:1.06,limit:.74,stretch:1.13,coupling:.82},
- {name:'棉府绸',note:'压点周围出现细折，拉裂后沿经纬留下窄缝。',depth:.163,radius:.169,rate:22,damp:.73,fold:.17,spread:1.38,limit:.94,stretch:.78,coupling:1.23},
- {name:'缎面',note:'压点周围出现柔软细褶，高光随拉动滑移，破口沿斜向扩展。',depth:.204,radius:.204,rate:19,damp:.74,fold:.093,spread:1.29,limit:.96,stretch:.98,coupling:.88},
- {name:'麂皮绒',note:'短绒吸收高光，受压缓慢回位，撕开后留下毛边。',depth:.146,radius:.238,rate:11,damp:.97,fold:.08,spread:1.11,limit:1.24,stretch:.74,coupling:1.36},
- {name:'精纺条纹',note:'条纹随局部张力弯曲，切口沿斜纹展开。',depth:.184,radius:.207,rate:20,damp:.82,fold:.10,spread:1.31,limit:1.07,stretch:.85,coupling:1.02},
- {name:'金属织锦',note:'压折处有细碎反光，硬挺经纬在拉裂时留下散开的织边。',depth:.148,radius:.211,rate:17,damp:.89,fold:.16,spread:1.15,limit:1.15,stretch:.74,coupling:1.2}
+ {name:'羊毛混纺',gsm:265,note:'厚褶把压力分散到两侧，断边留有绒纤维。',depth:.178,radius:.235,rate:12,damp:.94,fold:.13,spread:1.17,limit:.89,stretch:.84,coupling:1.10},
+ {name:'精纺斜纹',gsm:205,note:'沿斜纹牵动相邻褶面，斜拉时更容易沿纹开裂。',depth:.217,radius:.204,rate:17,damp:.80,fold:.08,spread:1.25,limit:.81,stretch:1.03,coupling:.96},
+ {name:'磨毛法兰绒',gsm:235,note:'压痕宽而柔软，回落较慢，撕开后边缘松散。',depth:.237,radius:.243,rate:9,damp:.92,fold:.14,spread:1.06,limit:.74,stretch:1.13,coupling:.82},
+ {name:'棉府绸',gsm:120,note:'压点周围出现细折，拉裂后沿经纬留下窄缝。',depth:.163,radius:.169,rate:22,damp:.73,fold:.17,spread:1.38,limit:.94,stretch:.78,coupling:1.23},
+ {name:'缎面',gsm:108,note:'压点周围出现柔软细褶，高光随拉动滑移，破口沿斜向扩展。',depth:.204,radius:.204,rate:19,damp:.74,fold:.093,spread:1.29,limit:.96,stretch:.98,coupling:.88},
+ {name:'麂皮绒',gsm:310,note:'短绒吸收高光，受压缓慢回位，撕开后留下毛边。',depth:.146,radius:.238,rate:11,damp:.97,fold:.08,spread:1.11,limit:1.24,stretch:.74,coupling:1.36},
+ {name:'精纺条纹',gsm:182,note:'条纹随局部张力弯曲，切口沿斜纹展开。',depth:.184,radius:.207,rate:20,damp:.82,fold:.10,spread:1.31,limit:1.07,stretch:.85,coupling:1.02},
+ {name:'金属织锦',gsm:335,note:'压折处有细碎反光，硬挺经纬在拉裂时留下散开的织边。',depth:.148,radius:.211,rate:17,damp:.89,fold:.16,spread:1.15,limit:1.15,stretch:.74,coupling:1.2}
 ];
 const bareResponse={name:'皮肤',depth:.135,radius:.138,rate:15,damp:.90,fold:0,spread:1.03};
 const contactUniforms={pressCenter:{value:new THREE.Vector3(0,-10,0)},tissueCenter:{value:new THREE.Vector3(0,-10,0)},pressAxis:{value:new THREE.Vector3(0,0,1)},tissueAxis:{value:new THREE.Vector3(0,0,1)},pressLevels:{value:new THREE.Vector4()},pressShape:{value:new THREE.Vector4(.15,1,0,0)},pullCenter:{value:new THREE.Vector3(0,-10,0)},toePull:{value:new THREE.Vector3()},toeReach:{value:.20},pullAxis:{value:new THREE.Vector3(0,1,0)},footBarrier:{value:new THREE.Vector4()}};
@@ -4576,9 +4576,22 @@ function limbTransform(f,y){
  hipSection.set(f.hip.x,y,f.hip.z);hipTarget.copy(hipSection).addScaledVector(f.thighDelta,travel);
  return [frameRotation.slerpQuaternions(f.thigh,unitFrame,w),hipSection,hipTarget];
 }
+// The front thigh follows the femur while the posteromedial tissue is attached to
+// the pelvis. Two transverse shears redistribute the section as it turns. Each
+// shear has unit determinant, and reversing their order gives the contact inverse.
+function shiftHipTissue(p,f,inverse=false){
+ const y=p.y;if(y<=2.68||y>=3.09)return p;
+ const span=(y-f.hip.y)*smooth(2.68,2.94,y)*(1-smooth(2.94,3.09,y));
+ const dx=.42*span*f.thighDelta.x,dz=.46*span*f.thighDelta.z,side=Math.sign(f.hip.x);
+ const front=z=>smooth(-.41,.39,z)-.5;
+ const lateral=x=>smooth(-.38,.37,side*(x-f.hip.x))-.5;
+ if(inverse){p.z-=dz*lateral(p.x);p.x-=dx*front(p.z);}
+ else{p.x+=dx*front(p.z);p.z+=dz*lateral(p.x);}
+ return p;
+}
 function posePoint(p,side){
  const f=limbFrames[side<0?0:1];if(!f)return p;
- const [q,from,to]=limbTransform(f,p.y);return p.sub(from).applyQuaternion(q).add(to);
+ shiftHipTissue(p,f);const [q,from,to]=limbTransform(f,p.y);return p.sub(from).applyQuaternion(q).add(to);
 }
 function restPoint(p,f){
  const fixed=p.clone(),inv=new THREE.Quaternion();
@@ -4587,7 +4600,7 @@ function restPoint(p,f){
   p.copy(fixed).sub(to).applyQuaternion(inv.copy(q).invert()).add(from);
   if(Math.abs(h-p.y)<.00005)break;
  }
- return p;
+ return shiftHipTissue(p,f,true);
 }
 // Encode the current hanging edge by azimuth for a soft contact shadow on both legs.
 const edgeBins=192,edgePixels=new Uint8Array(edgeBins*4);
@@ -5243,6 +5256,51 @@ const seatSections=[
  [3.92,.476,.052,.159]
 ];
 const seatSlopes=curveSlopes(seatSections);
+// Neutral upper-thigh sections sampled from the adult MakeHuman CC0 surface, registered
+// at the knee and crotch and fitted to this figure's width, depth and enclosed area.
+// Coordinates run around the right thigh (x,z) in 1/10000 model units.
+const thighStations=new Int16Array([
+ 3855,-2441,3499,-2401,3150,-2325,2808,-2215,2476,-2065,2162,-1868,1875,-1622,1625,-1332,1419,-1002,1263,-641,1163,-260,1117,130,1119,521,1162,904,1240,1279,1352,1643,1504,1990,1695,2315,1925,2609,2190,2869,2484,3091,2804,3268,3143,3396,3496,3470,3855,3488,4211,3451,4558,3361,4888,3223,5196,3037,5476,2808,5721,2542,5931,2245,6105,1928,6250,1595,6370,1250,6471,894,6548,521,6588,131,6571,-267,6483,-658,6323,-1022,6103,-1347,5842,-1631,5555,-1879,5248,-2091,4919,-2262,4572,-2379,4214,-2438,
+ 3889,-2490,3523,-2451,3164,-2372,2812,-2256,2474,-2096,2156,-1888,1868,-1632,1617,-1333,1407,-999,1244,-635,1133,-250,1077,147,1074,547,1119,940,1202,1323,1321,1693,1477,2048,1671,2381,1906,2685,2176,2953,2479,3179,2809,3359,3158,3488,3520,3564,3889,3585,4256,3552,4614,3466,4957,3326,5275,3135,5561,2896,5810,2618,6022,2311,6199,1985,6348,1645,6474,1293,6579,928,6659,547,6699,148,6682,-260,6592,-661,6428,-1034,6201,-1367,5931,-1655,5633,-1905,5316,-2119,4979,-2292,4625,-2416,4258,-2481,
+ 3924,-2542,3547,-2504,3177,-2423,2816,-2301,2470,-2134,2147,-1918,1854,-1653,1598,-1347,1384,-1006,1214,-636,1095,-245,1034,160,1029,569,1075,972,1162,1363,1286,1742,1445,2105,1643,2448,1881,2762,2159,3038,2471,3270,2811,3452,3172,3581,3545,3657,3924,3679,4301,3649,4671,3564,5024,3422,5351,3223,5642,2973,5894,2685,6108,2369,6290,2036,6445,1690,6578,1333,6689,960,6772,569,6814,160,6796,-258,6705,-668,6537,-1051,6304,-1392,6024,-1686,5716,-1939,5388,-2154,5042,-2331,4679,-2459,4303,-2530,
+ 3957,-2605,3570,-2567,3189,-2483,2819,-2356,2464,-2183,2132,-1961,1832,-1691,1570,-1378,1348,-1030,1172,-652,1050,-252,986,162,982,580,1030,992,1122,1392,1250,1778,1413,2150,1614,2502,1856,2825,2140,3111,2461,3349,2812,3534,3184,3664,3568,3739,3957,3762,4346,3732,4726,3645,5089,3498,5422,3291,5719,3033,5975,2736,6193,2413,6381,2075,6544,1725,6684,1361,6800,980,6886,580,6929,162,6912,-266,6819,-687,6649,-1080,6409,-1430,6121,-1731,5802,-1988,5463,-2206,5107,-2385,4734,-2515,4348,-2590,
+ 3989,-2680,3591,-2642,3199,-2557,2818,-2427,2453,-2251,2110,-2025,1800,-1749,1529,-1429,1300,-1073,1120,-686,995,-275,932,149,930,577,984,998,1082,1405,1215,1799,1382,2177,1586,2537,1832,2870,2122,3164,2451,3409,2811,3600,3194,3733,3589,3810,3989,3833,4389,3801,4779,3710,5150,3556,5491,3341,5793,3075,6054,2771,6278,2444,6473,2101,6643,1745,6791,1375,6913,986,7002,577,7046,150,7029,-288,6936,-720,6763,-1125,6519,-1485,6222,-1795,5891,-2057,5540,-2277,5172,-2457,4788,-2589,4391,-2664,
+ 4020,-2769,3610,-2731,3206,-2646,2813,-2516,2434,-2339,2079,-2110,1757,-1828,1476,-1499,1242,-1131,1059,-732,935,-309,873,127,876,565,936,994,1040,1409,1180,1809,1352,2194,1561,2560,1811,2901,2105,3203,2441,3457,2810,3655,3202,3794,3608,3875,4020,3898,4431,3864,4831,3768,5212,3607,5560,3385,5867,3111,6134,2801,6365,2468,6567,2120,6746,1759,6900,1381,7027,984,7119,565,7165,127,7149,-321,7057,-765,6883,-1183,6634,-1556,6327,-1875,5985,-2143,5620,-2365,5238,-2545,4841,-2677,4433,-2752,
+ 4050,-2868,3628,-2832,3212,-2749,2805,-2620,2411,-2443,2041,-2211,1706,-1923,1416,-1584,1176,-1203,992,-789,869,-353,812,95,821,544,887,982,998,1404,1145,1810,1323,2201,1537,2573,1792,2920,2091,3230,2433,3492,2809,3697,3210,3843,3626,3929,4050,3956,4472,3921,4884,3820,5274,3653,5629,3423,5944,3142,6217,2825,6454,2486,6664,2132,6850,1764,7011,1379,7142,972,7237,544,7285,96,7270,-364,7180,-821,7005,-1252,6751,-1637,6435,-1967,6080,-2240,5700,-2465,5305,-2644,4895,-2775,4475,-2851,
+ 4080,-2977,3646,-2943,3217,-2862,2795,-2737,2386,-2560,2001,-2325,1653,-2030,1352,-1680,1106,-1286,920,-859,799,-408,748,53,765,513,840,960,959,1389,1111,1801,1295,2198,1514,2576,1774,2929,2079,3246,2426,3514,2809,3727,3219,3881,3645,3973,4080,4004,4514,3969,4937,3866,5337,3693,5701,3455,6022,3166,6301,2841,6545,2495,6762,2135,6954,1761,7121,1367,7257,951,7354,513,7403,54,7391,-417,7302,-886,7126,-1330,6867,-1728,6542,-2067,6174,-2348,5781,-2576,5372,-2756,4949,-2886,4516,-2960,
+ 4109,-3094,3664,-3061,3222,-2983,2787,-2859,2365,-2682,1966,-2443,1605,-2142,1293,-1783,1040,-1377,851,-936,733,-471,689,3,714,474,797,929,923,1365,1083,1783,1272,2184,1496,2567,1761,2926,2070,3248,2423,3524,2812,3744,3229,3905,3664,4004,4109,4041,4555,4009,4990,3906,5400,3728,5773,3483,6101,3184,6386,2851,6637,2499,6860,2132,7059,1749,7231,1347,7370,922,7469,474,7520,5,7509,-478,7420,-958,7243,-1415,6980,-1827,6649,-2178,6271,-2468,5864,-2700,5440,-2880,5002,-3007,4557,-3078,
+ 4146,-3220,3690,-3189,3237,-3113,2791,-2989,2357,-2809,1946,-2567,1573,-2261,1249,-1895,988,-1478,798,-1023,685,-544,649,-57,682,424,771,887,903,1330,1067,1754,1262,2161,1491,2549,1760,2912,2074,3241,2431,3523,2825,3750,3249,3917,3691,4023,4146,4067,4602,4041,5049,3939,5469,3758,5851,3505,6186,3197,6477,2856,6734,2496,6964,2121,7168,1730,7342,1317,7483,882,7582,424,7634,-55,7623,-548,7534,-1041,7357,-1511,7093,-1936,6758,-2302,6372,-2603,5952,-2841,5513,-3019,5061,-3140,4604,-3206,
+ 4186,-3370,3721,-3339,3259,-3264,2802,-3138,2357,-2956,1935,-2712,1548,-2402,1212,-2029,943,-1600,752,-1129,645,-634,617,-132,656,360,749,833,884,1286,1053,1718,1254,2132,1488,2526,1762,2897,2080,3233,2442,3521,2843,3753,3273,3925,3724,4037,4186,4088,4653,4070,5110,3971,5542,3786,5932,3525,6274,3208,6573,2858,6837,2489,7073,2104,7280,1701,7456,1277,7596,829,7696,360,7748,-131,7737,-636,7648,-1142,7472,-1626,7208,-2068,6871,-2450,6476,-2764,6044,-3008,5588,-3184,5122,-3298,4654,-3357,
+ 4227,-3534,3752,-3502,3281,-3426,2815,-3299,2359,-3116,1923,-2871,1521,-2559,1172,-2178,896,-1735,708,-1246,608,-733,587,-216,630,288,724,773,860,1237,1033,1680,1239,2103,1480,2505,1760,2884,2084,3226,2453,3520,2862,3755,3299,3929,3756,4047,4227,4105,4703,4093,5171,3996,5612,3808,6011,3540,6362,3215,6669,2858,6941,2480,7183,2084,7393,1668,7568,1230,7707,770,7807,288,7860,-216,7850,-734,7762,-1253,7586,-1753,7322,-2212,6982,-2611,6580,-2939,6134,-3189,5664,-3363,5184,-3471,4704,-3524,
+ 4261,-3701,3777,-3667,3296,-3589,2821,-3461,2354,-3276,1905,-3031,1488,-2718,1125,-2331,842,-1874,655,-1367,563,-836,549,-306,594,210,687,707,821,1183,995,1638,1207,2071,1454,2483,1741,2870,2073,3219,2452,3517,2870,3754,3316,3931,3781,4053,4261,4117,4747,4110,5226,4013,5677,3820,6084,3544,6443,3212,6759,2848,7042,2463,7291,2057,7504,1628,7679,1177,7817,704,7916,210,7969,-306,7958,-836,7868,-1368,7690,-1881,7425,-2354,7082,-2769,6673,-3110,6217,-3368,5733,-3543,5239,-3646,4747,-3695,
+ 4288,-3860,3795,-3823,3305,-3741,2821,-3608,2345,-3422,1883,-3179,1449,-2866,1072,-2474,781,-2006,596,-1483,510,-936,502,-393,550,133,640,641,772,1129,946,1596,1161,2041,1414,2464,1708,2860,2049,3216,2439,3518,2868,3755,3324,3933,3799,4057,4288,4124,4784,4119,5273,4020,5733,3822,6149,3541,6517,3204,6844,2835,7136,2444,7393,2028,7610,1588,7786,1124,7924,639,8023,133,8073,-393,8058,-934,7963,-1475,7781,-1998,7513,-2483,7168,-2911,6754,-3264,6289,-3530,5793,-3708,5287,-3810,4785,-3856,
+ 4318,-4006,3817,-3964,3320,-3875,2829,-3738,2344,-3553,1869,-3313,1421,-3001,1032,-2603,737,-2124,552,-1587,470,-1028,465,-475,511,61,598,579,726,1079,898,1559,1113,2017,1369,2453,1670,2860,2021,3225,2423,3531,2865,3770,3333,3945,3819,4065,4318,4128,4823,4119,5321,4018,5790,3819,6216,3536,6594,3196,6930,2823,7231,2424,7494,2000,7716,1549,7896,1075,8035,579,8131,61,8174,-475,8150,-1024,8049,-1572,7863,-2102,7595,-2597,7248,-3036,6830,-3399,6357,-3672,5852,-3853,5337,-3958,4824,-4004,
+ 4361,-4159,3852,-4116,3347,-4027,2847,-3890,2353,-3702,1870,-3455,1418,-3132,1027,-2723,729,-2232,542,-1684,457,-1114,449,-550,492,-2,574,529,697,1043,864,1539,1075,2016,1333,2470,1640,2893,2001,3270,2415,3584,2871,3825,3354,3995,3853,4105,4361,4156,4873,4138,5378,4034,5855,3836,6291,3553,6678,3210,7023,2829,7330,2421,7600,1987,7831,1527,8016,1040,8155,530,8245,-2,8277,-550,8244,-1109,8137,-1665,7950,-2206,7681,-2712,7332,-3162,6909,-3534,6430,-3814,5918,-4001,5396,-4110,4875,-4158,
+ 4411,-4322,3892,-4297,3373,-4222,2859,-4087,2356,-3887,1873,-3619,1425,-3275,1037,-2850,738,-2349,546,-1793,455,-1215,443,-640,484,-81,564,461,680,988,838,1502,1041,2000,1294,2478,1602,2924,1972,3319,2401,3643,2877,3880,3379,4036,3893,4125,4411,4160,4929,4134,5441,4032,5929,3841,6377,3563,6777,3219,7132,2831,7448,2412,7725,1966,7959,1492,8144,989,8276,463,8355,-81,8379,-640,8341,-1207,8231,-1774,8042,-2324,7769,-2838,7415,-3295,6985,-3670,6500,-3952,5982,-4139,5455,-4250,4931,-4307,
+ 4458,-4450,3929,-4460,3395,-4408,2867,-4276,2356,-4060,1874,-3768,1429,-3405,1041,-2968,739,-2459,544,-1896,452,-1309,440,-725,480,-158,556,393,665,932,815,1460,1010,1977,1256,2477,1561,2948,1935,3367,2380,3701,2877,3933,3402,4067,3931,4129,4458,4144,4982,4115,5503,4023,6005,3849,6473,3585,6894,3247,7267,2855,7594,2423,7873,1956,8098,1459,8266,936,8382,396,8451,-158,8470,-724,8429,-1298,8314,-1870,8116,-2422,7834,-2935,7469,-3386,7032,-3754,6541,-4027,6023,-4209,5499,-4325,4979,-4401,
+ 4502,-4624,3968,-4670,3424,-4636,2887,-4503,2374,-4271,1893,-3962,1448,-3587,1055,-3144,743,-2629,541,-2056,452,-1454,451,-856,500,-278,579,282,686,830,832,1369,1026,1897,1273,2407,1579,2890,1952,3322,2397,3672,2899,3915,3431,4051,3969,4106,4502,4109,5030,4072,5555,3981,6065,3813,6545,3558,6980,3222,7364,2824,7697,2380,7977,1897,8199,1382,8363,843,8474,289,8535,-278,8542,-854,8479,-1433,8336,-1999,8109,-2535,7804,-3024,7431,-3452,7000,-3807,6527,-4079,6030,-4276,5526,-4419,5019,-4533,
+ 4548,-5104,4013,-5177,3464,-5157,2921,-5023,2403,-4783,1916,-4457,1465,-4063,1063,-3598,745,-3055,547,-2443,479,-1798,514,-1163,603,-559,707,15,816,577,946,1136,1120,1690,1355,2225,1657,2726,2027,3174,2462,3546,2953,3818,3477,3984,4013,4057,4548,4065,5079,4022,5606,3926,6122,3758,6611,3501,7056,3154,7446,2733,7780,2258,8058,1743,8282,1198,8449,628,8557,40,8603,-559,8580,-1163,8482,-1757,8305,-2327,8052,-2858,7733,-3336,7361,-3755,6946,-4110,6499,-4398,6031,-4627,5552,-4815,5060,-4975,
+ 4591,-5511,4055,-5594,3503,-5583,2953,-5457,2425,-5218,1928,-4884,1469,-4472,1065,-3979,750,-3401,560,-2753,506,-2072,560,-1405,671,-776,791,-184,905,393,1027,971,1188,1550,1410,2113,1706,2639,2074,3107,2509,3493,2997,3778,3520,3956,4055,4039,4591,4051,5124,4012,5654,3920,6177,3755,6675,3497,7129,3140,7525,2697,7859,2192,8134,1645,8354,1069,8516,469,8616,-149,8651,-776,8616,-1404,8506,-2018,8322,-2606,8068,-3153,7751,-3647,7382,-4080,6970,-4447,6528,-4748,6066,-4992,5591,-5195,5102,-5369,
+ 4525,-5795,3977,-5874,3416,-5847,2863,-5695,2337,-5431,1845,-5079,1387,-4657,976,-4163,646,-3588,436,-2939,362,-2252,402,-1570,510,-925,638,-317,767,272,909,856,1088,1435,1323,1996,1624,2524,1991,3001,2422,3406,2908,3716,3433,3920,3977,4022,4525,4041,5069,3995,5608,3883,6133,3693,6629,3410,7079,3034,7474,2583,7814,2076,8103,1532,8342,955,8525,350,8641,-281,8682,-925,8641,-1569,8515,-2197,8310,-2790,8036,-3336,7705,-3827,7330,-4261,6919,-4636,6480,-4954,6021,-5221,5544,-5449,5047,-5644,
+ 4512,-5995,3960,-6079,3393,-6061,2831,-5920,2292,-5662,1787,-5310,1319,-4879,904,-4368,576,-3771,374,-3100,311,-2393,361,-1696,472,-1039,598,-419,721,183,854,783,1025,1382,1257,1964,1561,2510,1936,2998,2379,3405,2876,3710,3411,3904,3961,3998,4512,4014,5061,3971,5605,3867,6140,3686,6648,3409,7110,3032,7513,2570,7857,2047,8143,1482,8375,885,8549,261,8658,-383,8696,-1039,8657,-1695,8539,-2337,8343,-2947,8075,-3513,7746,-4023,7366,-4471,6947,-4855,6497,-5173,6026,-5435,5541,-5655,5038,-5844,
+ 4466,-6156,3909,-6246,3333,-6242,2758,-6116,2203,-5869,1681,-5519,1200,-5081,779,-4553,454,-3933,263,-3239,214,-2512,275,-1802,392,-1136,515,-508,628,106,750,723,911,1343,1140,1947,1447,2510,1834,3007,2291,3414,2804,3710,3351,3890,3909,3972,4466,3983,5020,3944,5573,3852,6119,3685,6643,3418,7121,3043,7536,2572,7884,2032,8167,1445,8390,827,8552,186,8651,-470,8686,-1136,8651,-1801,8542,-2455,8357,-3083,8098,-3668,7770,-4198,7385,-4662,6954,-5052,6489,-5368,6004,-5621,5507,-5829,4997,-6008
+]);
+function cubicSection(a,b,c,d,t){
+ return b+.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)));
+}
+function fitUpperThigh(point,u,y,side){
+ if(y<=2.12||y>=3.28)return;
+ const h=(y-2.10)/.052,row=Math.floor(h),t=h-row;
+ const turn=(side<0?1-u:u)*48,column=Math.floor(turn),s=turn-column;
+ function around(j,k){
+  const at=offset=>thighStations[(clamp(j,0,23)*48+(column+offset+48)%48)*2+k];
+  return cubicSection(at(-1),at(0),at(1),at(2),s);
+ }
+ const w=smooth(2.12,2.46,y)*(1-smooth(3.055,3.28,y));
+ const at=k=>.0001*cubicSection(around(row-1,k),around(row,k),around(row+1,k),around(row+2,k),t);
+ point.x+=w*(side*at(0)-point.x);point.z+=w*(at(1)-point.z);
+}
+
 function legPoint(u,v,side,gap=0){
  const point=thighSurface(u,v,side),y=v*torsoHeight;
  if(Math.abs(point.x)<.33&&y>2.96&&y<archCenterY){
@@ -5290,6 +5348,7 @@ function legPoint(u,v,side,gap=0){
   const turn=.016*gauss(point.y,foldY-.007,.050)-.009*gauss(point.y,foldY+.095,.112);
   point.z+=span*back*turn*smooth(2.84,2.96,y)*(1-smooth(3.23,3.42,y));
  }
+ fitUpperThigh(point,u,y,side);
  if(gap){
   const center=legCenter(y,side),medial=-Math.sin((u-.5)*TAU)*side;
   const sewn=Math.max(smooth(3.18,mergedPelvis,y),smooth(3.03,3.31,y)*smooth(.70,.96,medial));
@@ -5977,14 +6036,32 @@ function makeDressHull(){
  const Y=144,A=128,minY=2.39,maxY=4.39,centerZ=dressCenterZ;
  const radii=new Float32Array((Y+1)*(A+1)),contact=new Float32Array(radii.length);
  const sine=Array.from({length:A},(_,a)=>Math.sin(a/A*TAU)),cosine=Array.from({length:A},(_,a)=>Math.cos(a/A*TAU));
- // At the lowered waist the band crosses the outer knit and the bindings.
- // Measure their actual triangle sections in the same polar grid as the body.
+ // Include the actual stocking and bindings at every height reached by the lining.
  const liners=new Float32Array(radii.length);
  for(const mesh of [modalBriefs,...legs.map(l=>l.cloth)]){
   const g=mesh.geometry,p=g.attributes.position,ix=g.index.array;
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i)-centerZ;
+   if(y<minY||y>maxY)continue;
+   const j=Math.floor((y-minY)*Y/(maxY-minY)),c=Math.floor(Math.atan2(x,z)*A/TAU),r=Math.hypot(x,z);
+   for(let h=j;h<=Math.min(Y,j+1);h++)for(let u=c;u<=c+1;u++){
+    const k=h*(A+1)+(u+A)%A;liners[k]=Math.max(liners[k],r);
+   }
+  }
   for(let k=0;k<ix.length;k+=3){
    const ids=[ix[k],ix[k+1],ix[k+2]],heights=ids.map(i=>p.getY(i));
-   const low=Math.max(3.45,Math.min(...heights)),high=Math.max(...heights);
+   const low=Math.max(minY,Math.min(...heights)),high=Math.max(...heights);
+   // The narrow knit binding can peak between two sampled heights. A triangle's
+   // furthest vertex bounds its radius throughout every polar cell it touches.
+   if(low>3.64){
+    const az=ids.map(id=>Math.atan2(p.getX(id),p.getZ(id)-centerZ)*A/TAU);
+    for(let k=1;k<3;k++)az[k]+=A*Math.round((az[0]-az[k])/A);
+    const far=Math.max(...ids.map(id=>Math.hypot(p.getX(id),p.getZ(id)-centerZ)));
+    for(let h=Math.floor((low-minY)*Y/(maxY-minY));h<=Math.min(Y,Math.ceil((high-minY)*Y/(maxY-minY)));h++)
+     for(let u=Math.floor(Math.min(...az));u<=Math.ceil(Math.max(...az));u++){
+      const k=h*(A+1)+(u+A)%A;liners[k]=Math.max(liners[k],far);
+     }
+   }
    for(let j=Math.ceil((low-minY)*Y/(maxY-minY));j<=Math.min(Y,(high-minY)*Y/(maxY-minY));j++){
     const y=minY+(maxY-minY)*j/Y,section=[];
     for(let e=0;e<3;e++){
@@ -6156,8 +6233,8 @@ const skirtPile=new THREE.Mesh(skirt.geometry,new THREE.ShaderMaterial({
 }));
 skirt.add(skirtPile);
 // A closed shell, from the outer lip around the rolled hem, up the reverse
-// of every pleat and back to the waist seam. Offsets are measured normal to
-// the moving fabric, so the thickness is visible even on a lifted panel.
+// of every pleat and back to the waist seam. Offsets follow
+// the radial section so the return stays nested inside a moving pleat.
 const hemTurn=[[0,0,0],[0,.003,.0055],[0,.009,.0095],[0,.016,.0105],
  [0,.023,.0078],[0,.026,.002],[.009,.025,0],[.034,.023,0],[.057,.021,0],[.069,.012,0]];
 for(let row=Math.ceil(.07*skirtRows);row<=skirtRows;row++){
@@ -6186,20 +6263,16 @@ void main(){
 }`,skirtUniforms,{side:THREE.FrontSide}));
 body.add(hemFacing);
 function updateHemFacing(shell){
- const stride=skirtColumns+1,normal=skirt.geometry.attributes.normal;
+ const stride=skirtColumns+1;
  for(let j=0;j<hemRows;j++){
   const [v,inset,drop]=hemTurn[j],row=v*skirtRows,lo=Math.min(skirtRows-1,Math.floor(row)),f=row-lo;
   for(let i=0;i<stride;i++){
    const a=lo*stride+i,b=a+stride,dx=shell.getX(b)-shell.getX(a),dy=shell.getY(b)-shell.getY(a),dz=shell.getZ(b)-shell.getZ(a);
    const x=shell.getX(a)+f*dx,y=shell.getY(a)+f*dy,z=shell.getZ(a)+f*dz;
-   let nx=THREE.MathUtils.lerp(normal.getX(a),normal.getX(b),f),ny=THREE.MathUtils.lerp(normal.getY(a),normal.getY(b),f),nz=THREE.MathUtils.lerp(normal.getZ(a),normal.getZ(b),f);
-   // At a pressed crease the two sides share a narrow bend. Limit lateral
-   // offsets there to keep the reverse weave inside its own outer fold.
-   const rz=z-dressCenterZ,r=Math.hypot(x,rz)||1,rx=x/r,radialZ=rz/r;
-   const turn=.72*(1-smooth(.08,.68,nx*rx+nz*radialZ));
-   nx+=(rx-nx)*turn;ny*=1-turn;nz+=(radialZ-nz)*turn;
-   const depth=inset/(Math.hypot(nx,ny,nz)||1),down=drop/(Math.hypot(dx,dy,dz)||1);
-   hemPositions.setXYZ(j*stride+i,x-depth*nx-down*dx,y-depth*ny-down*dy,z-depth*nz-down*dz);
+   const rz=z-dressCenterZ,r=Math.hypot(x,rz),hy=y-drop;
+   const support=Math.max(dressHull.sample(x,y,z),dressHull.sample(x,y-.0105,z));
+   const radius=r-inset*clamp((r-support-.002)/.026,0,1);
+   hemPositions.setXYZ(j*stride+i,x*radius/r,hy,dressCenterZ+rz*radius/r);
   }
  }
  hemPositions.needsUpdate=true;hemGeometry.computeVertexNormals();closeNormalSeam(hemGeometry,skirtColumns,hemRows-1);
@@ -6310,6 +6383,7 @@ void main(){
 upperBody.material.vertexShader='attribute float heightAboveBand; varying float beltDistance;\n'+
  vertexShader.replace('vUv=uv;','vUv=uv; beltDistance=heightAboveBand;');
 body.add(upperBody);
+let standYaw=0;
 function makeDrape(){
  // One simulation column per pleat landmark, joined across the back seam.
  const phases=folds.slice(0,-1).map(row=>row[0]),N=phases.length*18,M=18,count=N*(M+1);
@@ -6379,19 +6453,21 @@ function makeDrape(){
  attr.setUsage(THREE.DynamicDrawUsage);
  let pinch=null,awake=3.1,dirty=true,calmPose=null,sampleLoad=false;
  const gustPeriod=2;
- let windX=.91,windZ=.414,lastGust=-1;
+ let lastGust=-1,lastWindYaw=NaN;
+ const windLocal=new THREE.Vector3(),worldToBody=body.quaternion.clone().invert();
  // Compact gust envelope. Its front reaches successive pleats at different times;
- // outside this interval the only external force on free cloth is gravity.
+ // outside this interval the air is still and moving cloth still experiences drag.
  function updateAir(time,strength){
   const phase=time%gustPeriod;
   if(!strength||phase>1.24)return false;
   const cycle=Math.floor(time/gustPeriod);
-  if(cycle!==lastGust){
-   lastGust=cycle;
+  if(cycle!==lastGust||standYaw!==lastWindYaw){
+   lastGust=cycle;lastWindYaw=standYaw;
    const heading=.43+.49*Math.sin(cycle*2.39)+.14*Math.sin(cycle*.81);
-   windX=Math.cos(heading);windZ=Math.sin(heading);
+   const direction=heading-standYaw;
+   windLocal.set(Math.cos(direction),0,Math.sin(direction)).applyQuaternion(worldToBody);
    for(let i=0;i<N;i++){
-    const x=rest[i*3],z=rest[i*3+2]-dressHull.centerZ,along=windX*x+windZ*z;
+    const x=rest[i*3],z=rest[i*3+2]-dressHull.centerZ,along=windLocal.x*x+windLocal.z*z;
     flowDelay[i]=.09*(along+1.25);
     exposure[i]=.81-.19*along/Math.hypot(x,z);
    }
@@ -6450,40 +6526,58 @@ function makeDrape(){
   const radius=dressHull.sample(x,y,buf[i+2])+padding;
   if(r<radius&&r>1e-6){const s=radius/r;buf[i]=x*s;buf[i+2]=dressHull.centerZ+z*s;}
  }
- function step(dt,stocking,windTime,windStrength){
-  const windy=updateAir(windTime,windStrength),forced=windy||pinch||stocking;
-  if(pinch||stocking)awake=3.10;
+ // In the body frame a manual horizontal orbit turns the support beneath the cloth.
+ // Re-express both Verlet samples in the new frame: their difference is the
+ // inertial velocity, including when the turn stops or reverses.
+ const vertical=new THREE.Vector3(0,1,0).applyQuaternion(worldToBody);
+ const turnMatrix=new THREE.Matrix4(),axisPoint=new THREE.Vector3(0,hipLandmark,dressCenterZ);
+ function rotateSample(a,i,m){
+  const x=a[i]-axisPoint.x,y=a[i+1]-axisPoint.y,z=a[i+2]-axisPoint.z;
+  a[i]=axisPoint.x+m[0]*x+m[4]*y+m[8]*z;
+  a[i+1]=axisPoint.y+m[1]*x+m[5]*y+m[9]*z;
+  a[i+2]=axisPoint.z+m[2]*x+m[6]*y+m[10]*z;
+ }
+ function step(dt,stocking,windTime,windStrength,turn=0){
+  standYaw+=turn;
+  const windy=updateAir(windTime,windStrength),rotating=Math.abs(turn)>1e-9,forced=windy||rotating||pinch||stocking;
+  if(rotating){
+   turnMatrix.makeRotationAxis(vertical,turn);
+   for(let a=0;a<count;a++)if(mobility[a]){
+    rotateSample(pos,3*a,turnMatrix.elements);rotateSample(prev,3*a,turnMatrix.elements);
+   }
+  }
+  if(pinch||stocking||rotating)awake=3.10;
   else if(windy)awake=Math.max(awake,.80);
   if(awake<=0){sampleLoad=false;return;}
   awake-=dt;dirty=true;
   const clothProfile=skirtResponse[fabric.skirt];
+  // Model coordinates are scaled to 0.20 m per unit. Air load divided by
+  // panel mass gives acceleration independently of triangle tessellation.
+  const metres=.20,gravity=-9.80665/metres,pressureScale=.5*1.225*1.15*metres/(clothProfile.gsm*.001);
   const shearYield=sampleLoad ? .25*clothProfile.stretch/clothProfile.coupling:0;
   const damping=Math.exp(-dt*(pinch?4.3:3.85)*clothProfile.damp/.87);
   for(let a=0;a<count;a++){
    if(!mobility[a])continue;
    const i=a*3,h=hem[a],memory=(3.8+12.2*(1-h)*(1-h))*clothProfile.coupling;
-   let fx=0,fy=-7.15,fz=0;
+   let fx=gravity*vertical.x,fy=gravity*vertical.y,fz=gravity*vertical.z;
    const speed=windy?airSpeed[a%N]:0;
-   if(speed>.005){
+   {
     const l=leftNode[a],r=rightNode[a],u=upNode[a],d=downNode[a];
     const tx=pos[r]-pos[l],ty=pos[r+1]-pos[l+1],tz=pos[r+2]-pos[l+2];
     const sx=pos[u]-pos[d],sy=pos[u+1]-pos[d+1],sz=pos[u+2]-pos[d+2];
     let nx=ty*sz-tz*sy,ny=tz*sx-tx*sz,nz=tx*sy-ty*sx;
     const inv=1/Math.max(.00001,Math.hypot(nx,ny,nz));nx*=inv;ny*=inv;nz*=inv;
-    const ax=windX*speed-(pos[i]-prev[i])/dt;
-    const ay=(.20+.56*h)*speed-(pos[i+1]-prev[i+1])/dt;
-    const az=windZ*speed-(pos[i+2]-prev[i+2])/dt;
+    const updraft=.20+.56*h;
+    const ax=(windLocal.x+updraft*vertical.x)*speed-(pos[i]-prev[i])/dt;
+    const ay=(windLocal.y+updraft*vertical.y)*speed-(pos[i+1]-prev[i+1])/dt;
+    const az=(windLocal.z+updraft*vertical.z)*speed-(pos[i+2]-prev[i+2])/dt;
     const normalSpeed=ax*nx+ay*ny+az*nz;
-    const pressure=clamp(1.85*normalSpeed*Math.abs(normalSpeed),-60,60);
-    const drag=.49*speed;
-    const inverseDensity=airResponse[a];
-    // Air entering the open hem exerts lift most strongly on the free lower panels.
-    const lift=.73*h*h*speed*speed;
-    const rx=pos[i],rz=pos[i+2]-dressHull.centerZ;
-    const outward=.50*lift/Math.max(.01,Math.hypot(rx,rz));
-    fx=inverseDensity*(pressure*nx+drag*ax+outward*rx);
-    fy+=inverseDensity*(pressure*ny+drag*ay+lift);
-    fz=inverseDensity*(pressure*nz+drag*az+outward*rz);
+    const massFactor=airResponse[a]*pressureScale;
+    const normalDrag=massFactor*Math.abs(normalSpeed),skinDrag=.035*massFactor*Math.hypot(ax,ay,az);
+    const pressure=normalDrag*normalSpeed/(1+dt*normalDrag),friction=skinDrag/(1+dt*skinDrag);
+    fx+=pressure*nx+friction*(ax-normalSpeed*nx);
+    fy+=pressure*ny+friction*(ay-normalSpeed*ny);
+    fz+=pressure*nz+friction*(az-normalSpeed*nz);
    }
    if(stocking?.held){
     const d=stocking.target,o=stocking.origin,dx=rest[i]-o.x,dz=rest[i+2]-o.z;
@@ -6531,6 +6625,7 @@ function makeDrape(){
  // twist carries the hem motion up the panel without flipping its folded edges.
  const hemSegments=skirtColumns,rowWidth=hemSegments+1;
  const hemAngles=new Float64Array(rowWidth),waistAngles=new Float64Array(rowWidth);
+ const panelAngles=new Float64Array(attr.count);
  const azimuth=(x,z)=>Math.atan2(x,z-dressHull.centerZ);
  function unwrap(value,near){return value+TAU*Math.round((near-value)/TAU);}
  for(let col=0;col<=hemSegments;col++){
@@ -6544,25 +6639,45 @@ function makeDrape(){
   // Pairwise contacts wrap across the back seam just like the yarn constraints.
   for(let pass=0;pass<6;pass++)for(let col=0;col<hemSegments;col++){
    const next=(col+1)%hemSegments,turn=next===0?TAU:0;
-   const space=.24*(waistAngles[col+1]-waistAngles[col]);
+   const space=Math.max(.0035,.32*(waistAngles[col+1]-waistAngles[col]));
    const overlap=space-(hemAngles[next]+turn-hemAngles[col]);
    if(overlap>0){hemAngles[col]-=overlap*.5;hemAngles[next]+=overlap*.5;}
   }
   const end=hemAngles[0]+TAU;
   for(let col=1;col<hemSegments;col++)
-   hemAngles[col]=clamp(hemAngles[col],hemAngles[col-1]+.0007,end-(hemSegments-col)*.0007);
+   hemAngles[col]=clamp(hemAngles[col],hemAngles[col-1]+.0035,end-(hemSegments-col)*.0035);
   hemAngles[hemSegments]=end;
+  const waist=attr.count-rowWidth;
   for(let col=0;col<=hemSegments;col++){
-   const seam=3*(attr.count-rowWidth+col);
-   arr[seam]=renderRest[seam];arr[seam+1]=renderRest[seam+1];arr[seam+2]=renderRest[seam+2];
-   const seamY=arr[seam+1];let ceiling=seamY-.003;
-   for(let k=seam-rowWidth*3;k>=0;k-=rowWidth*3){
-    const y=Math.min(arr[k+1],ceiling),w=smooth(2.96,seamY,y);
-    const angle=hemAngles[col]+(waistAngles[col]-hemAngles[col])*w;
-    const radius=Math.hypot(arr[k],arr[k+2]-dressHull.centerZ);
-    arr[k]=Math.sin(angle)*radius;arr[k+1]=y;arr[k+2]=dressHull.centerZ+Math.cos(angle)*radius;
-    collide(arr,k,.016+renderClearance[k/3]);ceiling=y-.003;
+   const top=waist+col,seam=3*top,seamY=renderRest[seam+1];
+   arr[seam]=renderRest[seam];arr[seam+1]=seamY;arr[seam+2]=renderRest[seam+2];
+   panelAngles[top]=waistAngles[col];let ceiling=seamY-.003;
+   for(let v=top-rowWidth;v>=0;v-=rowWidth){
+    const y=Math.min(arr[3*v+1],ceiling);arr[3*v+1]=y;ceiling=y-.003;
+    panelAngles[v]=hemAngles[col]+(waistAngles[col]-hemAngles[col])*smooth(2.96,seamY,y);
    }
+  }
+  // Under a rapid reversal, a pleat can run out of clearance. Limit the common
+  // twist by each panel's angular gap and signed area in (azimuth, height).
+  // These constraints vary linearly with twist, so their exact admissible
+  // fraction preserves the winding and distributes contact across the fold.
+  let fraction=1;
+  function allow(rest,solved){
+   if(solved<.12*rest)fraction=Math.min(fraction,.88*rest/(rest-solved));
+  }
+  for(let row=0;row<waist;row+=rowWidth)for(let col=0;col<hemSegments;col++){
+   const a=row+col,b=a+1,d=a+rowWidth,c=d+1,gap=waistAngles[col+1]-waistAngles[col];
+   const ab=panelAngles[b]-panelAngles[a],ac=panelAngles[c]-panelAngles[a],ad=panelAngles[d]-panelAngles[a];
+   const ya=arr[3*a+1],yb=arr[3*b+1],yc=arr[3*c+1],yd=arr[3*d+1];
+   allow(gap,ab);
+   allow(gap*(yc-yb),ab*(yc-ya)-ac*(yb-ya));
+   allow(gap*(yd-ya),ac*(yd-ya)-ad*(yc-ya));
+  }
+  for(let row=0;row<waist;row+=rowWidth)for(let col=0;col<=hemSegments;col++){
+   const v=row+col,k=3*v,angle=waistAngles[col]+fraction*(panelAngles[v]-waistAngles[col]);
+   const radius=Math.hypot(arr[k],arr[k+2]-dressHull.centerZ);
+   arr[k]=Math.sin(angle)*radius;arr[k+2]=dressHull.centerZ+Math.cos(angle)*radius;
+   collide(arr,k,.016+renderClearance[v]);
   }
  }
  function flush(){
@@ -7042,7 +7157,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let angle=-.115,view=-1,camHeight=2.78,grab=null,activePointer=null,keyboard=false,interacted=false;
 const cameraFocus=new THREE.Vector3();
 let overviewHeight=4.0,zoomFactor=1;
-let goalAngle=-.115,pitch=.032,goalPitch=.032,orbit=null,dressPinned=false;
+let goalAngle=-.115,pitch=.032,goalPitch=.032,orbit=null,dressPinned=false,turnPending=0;
 let lastClock=0,elapsed=0,accumulator=0,tension=0,lastMeter=-1,toastTimer;
 const clothMeshes=legs.map(l=>l.cloth);
 const projectPoint=new THREE.Vector3(),dragPlane=new THREE.Plane(),planeNormal=new THREE.Vector3(),onPlane=new THREE.Vector3();
@@ -7185,7 +7300,7 @@ function frameView(index){
  const aspect=stage.clientWidth/Math.max(1,stage.clientHeight),span=p.span?Math.max(p.span,1.72/aspect):overviewHeight;
  zoomFactor=clamp(overviewHeight/span,1,8);cameraFocus.set(...p.focus);
  goalAngle=angle+Math.atan2(Math.sin(p.yaw-angle),Math.cos(p.yaw-angle));goalPitch=p.tilt;
- angle=goalAngle;pitch=goalPitch;updateLens();
+ angle=goalAngle;pitch=goalPitch;turnPending=0;updateLens();
  if(index>=4)fitStandingFeet();
  zoomSlider.value=zoomFactor;updateZoomLabel();syncViewButtons();
 }
@@ -7801,7 +7916,7 @@ canvas.addEventListener('pointermove',e=>{
  if(orbit){
   goalAngle=orbit.angle-(e.clientX-orbit.x)*TAU/Math.max(340,stage.clientWidth*.9);
   goalPitch=clamp(orbit.pitch+(e.clientY-orbit.y)*Math.PI/Math.max(240,stage.clientHeight*.72),-1.562,1.562);
-  if(reduced){angle=goalAngle;pitch=goalPitch;positionCamera();}
+  if(reduced){turnPending+=goalAngle-angle;angle=goalAngle;pitch=goalPitch;positionCamera();}
   return;
  }
  if(contact?.down&&activePointer===e.pointerId){
@@ -7833,8 +7948,8 @@ canvas.addEventListener('pointermove',e=>{
 });
 function finishOrbit(){
  if(!orbit)return;
- // Finish at the gesture's last pose, so the next contact ray uses the displayed view.
- angle=goalAngle;pitch=goalPitch;orbit=null;positionCamera();
+ // Pending horizontal travel keeps its finite turning speed after a fast release.
+ pitch=goalPitch;orbit=null;positionCamera();
  canvas.style.cursor='grab';
 }
 function release(){
@@ -8564,6 +8679,7 @@ function placeLimb(bind){
      if(part.wale){warp.applyQuaternion(plantAngle);warp.addScaledVector(roll.forward,warp.dot(roll.forward)*(stretch-1)).applyQuaternion(toeQ);}
     }
    }
+   if(!isFoot)shiftHipTissue(p,frame);
    const [q,from,to]=limbTransform(frame,h);
    p.sub(from).applyQuaternion(q);n.applyQuaternion(q);if(part.wale)warp.applyQuaternion(q);
    // The skin normal follows the varying bend as well as the rotation of its cross-section.
@@ -8575,6 +8691,11 @@ function placeLimb(bind){
    }
    p.add(to).toArray(attrs.position.array,i);n.toArray(attrs.normal.array,i);
    if(part.wale)warp.normalize().toArray(attrs.restWale.array,i);
+  }
+  if(part.wale)for(let i=leg.U+1;i<attrs.position.count-leg.U-1;i++){
+   const h=part.position[3*i+1];if(h<2.65||h>hipBlendEnd+.03)continue;
+   warp.fromBufferAttribute(attrs.position,i+leg.U+1).sub(p.fromBufferAttribute(attrs.position,i-leg.U-1)).normalize();
+   warp.toArray(attrs.restWale.array,3*i);
   }
   if(!isFoot)g.userData.ankleNormals=attrs.normal.array.slice(0,3*(leg.U+1));
   attrs.position.needsUpdate=attrs.normal.needsUpdate=true;if(part.wale)attrs.restWale.needsUpdate=true;
@@ -8689,24 +8810,29 @@ function refreshLanguage(){
 i18n.menu.addEventListener('change',refreshLanguage);refreshLanguage();
 const windEpoch=performance.now();
 function animate(ms){
- requestAnimationFrame(animate);if(document.hidden){lastClock=0;return;}
+ requestAnimationFrame(animate);if(document.hidden){lastClock=0;turnPending=0;return;}
  const dt=lastClock?Math.min((ms-lastClock)/1000,.055):1/60;
  // The idle hem needs fewer frames than a held or rebounding membrane.
  if(lastClock&&!contact&&!footGrab&&!grab&&!drape.active&&!orbit&&Math.abs(goalPitch-pitch)<.001&&Math.abs(goalAngle-angle)<.001&&ms-lastClock<32)return;
  lastClock=ms;elapsed+=dt;stepTouch(dt);
- const smooth=reduced?1:1-Math.exp(-dt*(orbit?28:12));angle+=(goalAngle-angle)*smooth;pitch+=(goalPitch-pitch)*smooth;positionCamera();
+ const smooth=reduced?1:1-Math.exp(-dt*(orbit?28:12));
+ const remainingYaw=goalAngle-angle;
+ const turn=Math.abs(remainingYaw)<.0001?remainingYaw:clamp(remainingYaw*smooth,-5.5*dt,5.5*dt);
+ angle+=turn;turnPending+=turn;pitch+=(goalPitch-pitch)*smooth;positionCamera();
  if(keyboard&&grab?.held){
   const horizontal=(keys.has('ArrowRight')?1:0)-(keys.has('ArrowLeft')?1:0);
   const vertical=(keys.has('ArrowUp')?1:0)-(keys.has('ArrowDown')?1:0);
   keyDelta.x+=horizontal*Math.cos(angle)*dt*.50;keyDelta.z-=horizontal*Math.sin(angle)*dt*.5;keyDelta.y+=vertical*dt*.5;targetFromVector(keyDelta);
  }
  tickReflex(dt);
- accumulator+=dt;const step=1/90;
+ accumulator+=dt;const step=1/90,steps=Math.floor(accumulator/step);
+ const turnStep=steps?clamp(turnPending/steps,-5.5*step,5.5*step):0;
+ turnPending-=turnStep*steps;
  // Sample the wind on the display clock so low frame rates do not stretch its period.
  const windTime=(ms-windEpoch)*.001;
  while(accumulator>=step){
   dressHull.clear();physics(step);
-  drape.step(step,grab,Math.max(0,windTime-accumulator+step),stillAir.checked ? 0 : (reduced ? .32 : 1));
+  drape.step(step,grab,Math.max(0,windTime-accumulator+step),stillAir.checked ? 0 : (reduced ? .32 : 1),turnStep);
   accumulator-=step;
  }
  drape.flush();
