@@ -1,0 +1,9 @@
+{
+  "name": "filament-fabric-lab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local-first clothing material viewer with an adult anime character",
+  "scripts": {
+    "check": "node --check character.js"
+  }
+}
