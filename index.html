@@ -8037,13 +8037,20 @@ canvas.addEventListener('keydown',e=>{
  }
  if(e.code==='Space'){
   e.preventDefault();if(e.repeat||grab?.held||drape.pinch||activePointer!==null)return;
-  // Pick a visible leg in screen space, including in rear and side views.
+  // Project the current leg rings so the keyboard follows the same visible stocking as a pointer.
   let hit=null;
-  for(const y of [-.03,-.21,-.33]){
-   for(const x of [.18,-.18,0,.30,-.30]){
-    ray.setFromCamera(new THREE.Vector2(x,y),camera);
-    const candidate=hitCloth();if(candidate?.object?.userData.leg){hit=candidate;break;}
-   }if(hit)break;
+  const p=new THREE.Vector3(),center=new THREE.Vector3();
+  findLeg:for(const v of [.4,.26,.54,.68,.12,.035]){
+   for(const leg of legs){
+    const row=Math.round(v*leg.V)*(leg.U+1),attr=leg.cloth.geometry.attributes.position;
+    center.fromBufferAttribute(attr,row).lerp(p.fromBufferAttribute(attr,row+leg.U/2),.5);
+    for(const u of [0,.25,.5,.75]){
+     p.fromBufferAttribute(attr,row+Math.round(u*leg.U)).lerp(center,.65);
+     body.localToWorld(p).project(camera);if(Math.abs(p.x)>=1||Math.abs(p.y)>=1)continue;
+     ray.setFromCamera(p,camera);const candidate=hitCloth();
+     if(candidate?.object?.userData.leg){hit=candidate;break findLeg;}
+    }
+   }
   }
   if(!hit){toast(bareSkin?'请先在材质面板穿上丝袜':'请先修复织物或切换视角');return;}
   beginGrab(hit.object.userData.leg,hit.uv,hit.point,hit.face);keyboard=true;keyDelta.set(0,0,0);
