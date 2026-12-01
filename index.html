@@ -7506,7 +7506,7 @@ function updateLens(){
 }
 function resize(){
  const w=stage.clientWidth,h=stage.clientHeight;
- const topInset=w<650?document.querySelector('.contact-tools').getBoundingClientRect().bottom+14:28,bottomInset=w<650?90:42;
+ const topInset=Math.max(28,document.querySelector('.contact-tools').getBoundingClientRect().bottom+14),bottomInset=w<650?90:42;
  overviewHeight=Math.max((character.top-character.bottom)*h/Math.max(1,h-topInset-bottomInset),3.25/(w/Math.max(1,h)));
  overviewCenterY=(character.top+character.bottom)/2+(topInset-bottomInset)*overviewHeight/(2*Math.max(1,h));
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.setSize(w,h,false);updateLens();

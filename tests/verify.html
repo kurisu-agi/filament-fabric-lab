@@ -67,7 +67,7 @@ frame.onload = async () => {
       return {checks:results.length, results};
     })()`);
     report.textContent = `PASS: ${results.checks} desktop checks\n` + results.results.join('\n');
-    for (const [width,height] of [[390,844],[360,740]]) {
+    for (const [width,height] of [[390,844],[360,740],[649,844],[650,844],[667,844],[768,900]]) {
       frame.style.width = width + 'px'; frame.style.height = height + 'px';
       await new Promise(resolve => frame.contentWindow.requestAnimationFrame(() => frame.contentWindow.requestAnimationFrame(resolve)));
       const bounds = frame.contentWindow.eval(`(() => {
@@ -80,8 +80,8 @@ frame.onload = async () => {
         const head=body.localToWorld(new THREE.Vector3(0,7.07,0)).project(camera);
         return {x,y,headY:(1-head.y)*stage.clientHeight/2,toolsBottom:document.querySelector('.contact-tools').getBoundingClientRect().bottom};
       })()`);
-      if(bounds.x>=.99||bounds.y>=.99) throw new Error(`narrow viewport ${width}×${height} clips the model`);
-      if(bounds.headY<=bounds.toolsBottom+4) throw new Error(`narrow viewport ${width}×${height} toolbar covers the head`);
+      if(bounds.x>=.99||bounds.y>=.99) throw new Error(`viewport ${width}×${height} clips the model`);
+      if(bounds.headY<=bounds.toolsBottom+4) throw new Error(`viewport ${width}×${height} toolbar covers the head`);
       report.textContent += `\nPASS: ${width}×${height} overview contains the full body`;
     }
     document.title = 'PASS — Character verification';
