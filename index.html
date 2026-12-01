@@ -4195,8 +4195,8 @@ const skirtResponse=[
  {name:'金属织锦',note:'压折处有细碎反光，硬挺经纬在拉裂时留下散开的织边。',depth:.148,radius:.211,rate:17,damp:.89,fold:.16,spread:1.15,limit:1.15,stretch:.74,coupling:1.2}
 ];
 const bareResponse={name:'皮肤',depth:.135,radius:.138,rate:15,damp:.90,fold:0,spread:1.03};
-const contactUniforms={pressCenter:{value:new THREE.Vector3(0,-10,0)},tissueCenter:{value:new THREE.Vector3(0,-10,0)},pressAxis:{value:new THREE.Vector3(0,0,1)},tissueAxis:{value:new THREE.Vector3(0,0,1)},pressLevels:{value:new THREE.Vector4()},pressShape:{value:new THREE.Vector4(.15,1,0,0)},pullCenter:{value:new THREE.Vector3(0,-10,0)},toePull:{value:new THREE.Vector3()},toeReach:{value:.20}};
-const touchDeclarations=`uniform vec3 pressCenter,tissueCenter,pressAxis,tissueAxis,pullCenter,toePull; uniform vec4 pressLevels,pressShape; uniform float toeReach;`;
+const contactUniforms={pressCenter:{value:new THREE.Vector3(0,-10,0)},tissueCenter:{value:new THREE.Vector3(0,-10,0)},pressAxis:{value:new THREE.Vector3(0,0,1)},tissueAxis:{value:new THREE.Vector3(0,0,1)},pressLevels:{value:new THREE.Vector4()},pressShape:{value:new THREE.Vector4(.15,1,0,0)},pullCenter:{value:new THREE.Vector3(0,-10,0)},toePull:{value:new THREE.Vector3()},toeReach:{value:.20},pullAxis:{value:new THREE.Vector3(0,1,0)},footBarrier:{value:new THREE.Vector4()}};
+const touchDeclarations=`uniform vec3 pressCenter,tissueCenter,pressAxis,tissueAxis,pullCenter,toePull; uniform vec4 pressLevels,pressShape; uniform float toeReach; uniform vec3 pullAxis; uniform vec4 footBarrier;`;
 const touchFunctions=touchDeclarations+`
 vec3 pressureField(vec3 p,vec3 n,bool skin){
  vec3 dp=vec3(0.);
@@ -4221,6 +4221,17 @@ vec3 pressureField(vec3 p,vec3 n,bool skin){
  }
  return dp;
 }
+vec3 footLift(vec3 p,vec3 n){
+  if(dot(toePull,toePull)<.0000001)return vec3(0.);
+  vec3 tangent=toePull-pullAxis*dot(toePull,pullAxis);
+  vec3 dir=normalize(pullAxis*max(.0001,dot(toePull,pullAxis)+.25*length(tangent))+.53*tangent);
+  vec3 d=p-pullCenter;
+  float weight=exp(-dot(d,d)/(toeReach*toeReach))*smoothstep(.09,.72,dot(n,dir));
+  float lift=.28*(1.-exp(-length(toePull)/.28))*weight*smoothstep(0.,.16,1.-uv.y);
+  float approaching=dot(footBarrier.xyz,dir);
+  if(approaching>.0001)lift=min(lift,max(0.,footBarrier.w-dot(footBarrier.xyz,p))/approaching);
+  return dir*lift;
+}
 vec3 displaced(vec3 p,vec3 n,float layer){
  bool inner=layer<.5 || (layer<1.5 && pressShape.w>1.5);
  vec3 dp=pressureField(p,n,inner);
@@ -4236,7 +4247,7 @@ vec3 displaced(vec3 p,vec3 n,float layer){
    dp=mix(dp,tissue+n*(.36*relief+cushion),supported);
   }
  }
- if(layer>2.5 && dot(toePull,toePull)>.0000001){vec3 d=p-pullCenter;dp+=toePull*exp(-dot(d,d)/(toeReach*toeReach));}
+ if(layer>2.5)dp+=footLift(p,n);
  return dp;
 }
 `;
@@ -4270,22 +4281,47 @@ const inspectionLight={value:0};
 const skirtUniforms={inspectionLight,skirtStyle:{value:0},cutStyle:{value:0},panelDye:{value:new THREE.Vector3()},panelTint:{value:new THREE.Vector3()},tintReference:{value:0},tartanTile:{value:wardrobe.skirts[1].map},woolTile:{value:wardrobe.brushedWool}};
 const body=new THREE.Group();scene.add(body);
 const torsoHeight=3.92;
-// Yaw, lateral tilt and forward tilt at the hip, in degrees. Both legs keep their original bind geometry.
+// Foot placements are expressed on one level floor. Both sides use the same femur and tibia.
 const standingPoses=[
- {name:'原版站姿',angles:[[0,0,0],[0,0,0]]},
- {name:'T 台交步',angles:[[8,7.6,-9.5],[-6,-5.2,5.6]]},
- {name:'日系内扣',angles:[[18,-1.7,.85],[-16,1.15,-.4]]},
- {name:'霸气宽站',angles:[[-13,-6.1,2.8],[14,6.5,-2.7]]},
- {name:'斜向错步',angles:[[21,-2.0,-7.2],[12,1.2,4.1]]}
+ {name:'原版站姿',tilt:-.65,feet:[[-.36,.14,-6],[.39,-.10,6]]},
+ {name:'T 台交步',tilt:-.70,feet:[[.055,.65,-3],[-.055,-.65,4]]},
+ {name:'日系内扣',tilt:0,feet:[[-.36,.05,15],[.36,-.05,-15]]},
+ {name:'霸气宽站',tilt:0,feet:[[-.70,.06,-12],[.70,-.06,12]]},
+ {name:'斜向错步',tilt:.65,feet:[[-.33,.32,10],[.40,-.30,8]]}
 ];
-let stance=0;
-const limbFrames=[null,null],frameRotation=new THREE.Quaternion(),unitFrame=new THREE.Quaternion();
-function poseWeight(y){return 1-smooth(2.89,3.14,y);}
+let stance=0,pelvisDrop=0;
+const hipLandmark=3.34,kneeLandmark=1.61,limbFrames=[null,null];
+const frameRotation=new THREE.Quaternion(),unitFrame=new THREE.Quaternion();
+function jointCenter(height,side){
+ const c=legCenter(height,side);return new THREE.Vector3(c.x,height+stanceHeight(height,side),c.z);
+}
+function ankleLandmark(side){const p=jointCenter(0,side);p.y-=.17;return p;}
+// Neighbouring bone transforms meet at their common joint. Interpolating the rotation there
+// keeps each cross-section rigid, including the two meshes meeting at the ankle.
+function limbTransform(f,y){
+ if(y<f.collar+.17){
+  const w=smooth(f.collar+.015,f.collar+.17,y);
+  return [w===0?f.foot:frameRotation.slerpQuaternions(f.foot,f.shin,w),f.ankle,f.planted];
+ }
+ if(y<f.knee.y+.18){
+  const w=smooth(f.knee.y-.18,f.knee.y+.18,y);
+  return [w===0?f.shin:frameRotation.slerpQuaternions(f.shin,f.thigh,w),f.knee,f.bent];
+ }
+ const w=smooth(2.85,3.14,y);
+ return [w===0?f.thigh:w===1?unitFrame:frameRotation.slerpQuaternions(f.thigh,unitFrame,w),f.hip,f.hip];
+}
 function posePoint(p,side){
- const frame=limbFrames[side<0?0:1];if(!frame)return p;
- const w=poseWeight(p.y);if(!w)return p;
- const q=w===1?frame.q:frameRotation.slerpQuaternions(unitFrame,frame.q,w);
- p.sub(frame.hip).applyQuaternion(q).add(frame.hip);p.y+=w*frame.lift;return p;
+ const f=limbFrames[side<0?0:1];if(!f)return p;
+ const [q,from,to]=limbTransform(f,p.y);return p.sub(from).applyQuaternion(q).add(to);
+}
+function restPoint(p,f){
+ const fixed=p.clone(),inv=new THREE.Quaternion();
+ for(let i=0;i<5;i++){
+  const h=p.y,[q,from,to]=limbTransform(f,h);
+  p.copy(fixed).sub(to).applyQuaternion(inv.copy(q).invert()).add(from);
+  if(Math.abs(h-p.y)<.00005)break;
+ }
+ return p;
 }
 // Encode the current hanging edge by azimuth for a soft contact shadow on both legs.
 const edgeBins=192,edgePixels=new Uint8Array(edgeBins*4);
@@ -4495,7 +4531,7 @@ float yarnShadow(vec3 N,vec3 L){
 vec3 shadeLegSkin(vec3 baseN,float u,float landmarkY){
  vec3 L=normalize(vec3(-.73,.52,.87));
  float angle=(u-.5)*tau,medial=side*sin(angle);
- float kneeY=side>0.?1.608:1.63,dy=landmarkY-kneeY;
+ float kneeY=1.61,dy=landmarkY-kneeY;
  float front=smoothstep(.08,.83,cos(angle));
  // Diffuse warmth under the skin, feathered beyond the facets of the kneecap.
  float blushWidth=.67+.09*smoothstep(-.12,.13,dy);
@@ -4754,7 +4790,7 @@ const gauss=(x,c,w)=>Math.exp(-Math.pow((x-c)/w,2));
 function stanceHeight(y,side){
  const d=Math.max(0,2.92-y),taper=d<.20?d*d/.40:d-.10;
  const length=-.183*taper-.070*(1-smooth(1.32,2.78,y));
- return length+(side<0?.106*(1-smooth(.64,2.78,y)):0);
+ return length-.14*smooth(.12,1.56,y)*(1-smooth(1.67,3.24,y));
 }
 const heightInverse=[-1,1].map(side=>{
  const y0=stanceHeight(0,side),rows=new Float32Array(513);let low=0;
@@ -4793,25 +4829,16 @@ function adductorWidth(y,medial,c){
  return gap+(rail-gap)*q+.075*Math.max(0,q-1)**2;
 }
 function legCenter(y,side){
- const bend=gauss(y,1.60,.70);
- // In the unloaded pose the knee tracks over the foot, under its own hip.
  const support=.407+.063*(1-smooth(.32,1.64,y))-.044*gauss(y,1.63,.56)+.022*smooth(2.10,3.23,y);
- const lead=side<0,free=1-smooth(2.40,3.15,y),below=1-smooth(.40,2.66,y);
- const glide=lead?(.160*(1-smooth(.12,2.99,y))+.139*gauss(y,1.58,.69)):-.133*below;
- const forward=lead?(.258*(1-smooth(.30,3.0,y))+.365*gauss(y,1.56,.73)):(-.104+.020*gauss(y,1.60,.55));
- return {x:side*support+free*glide,z:.5*(sampleProfile(y,2)+sampleProfile(y,4))+free*forward};
-}
-function neutralLegCenter(y,side){
- const support=.407+.063*(1-smooth(.32,1.64,y))-.044*gauss(y,1.63,.56)+.022*smooth(2.10,3.23,y);
- return {x:side*support+(side<0?.009*gauss(y,1.60,.70):0),z:.5*(sampleProfile(y,2)+sampleProfile(y,4))+(side<0?-.085+.010*gauss(y,1.60,.70):.018)*(1-smooth(2.53,3.09,y))};
+ return {x:side*support,z:.5*(sampleProfile(y,2)+sampleProfile(y,4))};
 }
 function halfDepth(y){return .5*(sampleProfile(y,2)-sampleProfile(y,4))*(1-.048*calfWeight(y));}
 function thighSurface(u,v,side){
  const y=v*torsoHeight,a=(u-.5)*TAU,s=Math.sin(a),c=Math.cos(a),medial=-s*side;
- const rx=sampleProfile(y,1),rz=halfDepth(y),center=neutralLegCenter(y,side);
+ const rx=sampleProfile(y,1),rz=halfDepth(y),center=legCenter(y,side);
  // Shape the surfaces beside the patella, preserving the measured centre silhouette.
  const anterior=Math.max(0,c),posterior=Math.max(0,-c);
- const joint=side<0?1.59:1.63;
+ const joint=kneeLandmark;
  // A broad superior face narrows to the inferior pole. Hollowing its flanks
  // defines the bone in three-quarter view with only a small silhouette change.
  const height=(y-joint)/.147;
@@ -4873,7 +4900,6 @@ function thighSurface(u,v,side){
   point.z-=(point.z+.034)*turn*inner*.33;
  }
 
- const stance=legCenter(y,side);point.x+=stance.x-center.x;point.z+=stance.z-center.z;
  return point;
 }
 const saddleAngle=.75*Math.PI;
@@ -6442,14 +6468,12 @@ function footAzimuth(x,z,side){
 }
 function footPoint(x,y,z,side,cloth,courseU){
  const h=(y-footData.cut)*.53,dx=x-footData.center[0],dz=z-footData.center[1],c=legCenter(0,side);
- const a=side*(side>0?.115:.225)*(1-smooth(-.56,-.04,h));
+ const a=side*.085*(1-smooth(-.56,-.04,h));
  const shapeZ=(z+.10)/2.12;const xx=side*dx*.55*(1.-.042*gauss(shapeZ,.44,.25)),zz=dz*.565*(1.+.023*smooth(.58,.90,shapeZ));
  const p=new THREE.Vector3(c.x+Math.cos(a)*xx+Math.sin(a)*zz,h+stanceHeight(0,side),c.z-Math.sin(a)*xx+Math.cos(a)*zz);
  const fz=(z+.10)/2.12,fx=(x-1.30)/.88;
  const soleZone=1.-smooth(-.51,-.33,h);
  p.y+=soleZone*(.078*gauss(fz,.40,.19)*gauss(fx,.10,.43)-.016*gauss(fz,.66,.12)*gauss(fx,.48,.42)-.018*gauss(fz,.14,.15)*gauss(fx,.40,.32));
- if(side<0){const plantarFlex=.177*(1-smooth(-.38,-.025,h));const lever=p.z-c.z;
-  p.y-=Math.sin(plantarFlex)*lever;p.z=c.z+Math.cos(plantarFlex)*lever+Math.sin(plantarFlex)*h;}
  const blend=smooth(-.225,-.0003,h);
  if(blend>0){
   const u=courseU??footAzimuth(x,z,side);
@@ -6597,7 +6621,7 @@ const footParts=legs.map(leg=>{
   .replace('float rib=band(vUv.x*189.+.13*cos(tau*vUv.y*82.));','float rib=band(stockingUV.x*189.+.13*cos(tau*stockingUV.y*82.));')
   .replace('float base=.246','float toeReinforcement=(1.-smoothstep(.12,.19,vUv.y))*.092; float base=.246+toeReinforcement');
  const dmg=damageSurface(768,640),mat=surfaceMaterial(footStocking,{...leg.uniforms,integrity:{value:dmg.texture}},{transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:false});
- mat.vertexShader='attribute float footCourse; varying float knitCourse;\n'+clothVertex.replace('elongation=stretch;',`knitCourse=footCourse; elongation=stretch+length(toePull)*3.2*exp(-dot(position-pullCenter,position-pullCenter)/.041);`);
+ mat.vertexShader='attribute float footCourse; varying float knitCourse;\n'+clothVertex.replace('elongation=stretch;',`knitCourse=footCourse; elongation=stretch+4.8*length(footLift(position,normal));`);
  const cloth=new THREE.Mesh(geo,mat);body.add(skin,cloth);cloth.renderOrder=leg.cloth.renderOrder;
  const foot={...dmg,side,skin,cloth,leg};cloth.userData.foot=foot;skin.userData.footSkin=true;
  return foot;
@@ -6618,10 +6642,13 @@ for(const mesh of [skirt,hemFacing,skirtPile]){
 for(const m of [upperBody,yoke,...legs.map(l=>l.skin),...footParts.map(f=>f.skin)])contactMaterial(m,0);
 for(const m of [modalBriefs,...legs.map(l=>l.cloth)])contactMaterial(m,1);
 for(const m of [skirt,hemFacing,waistband,skirtPile])contactMaterial(m,2);
-for(const f of footParts)contactMaterial(f.cloth,3);
+const idleToe={value:new THREE.Vector3()};
+for(const f of footParts){
+ contactMaterial(f.cloth,3);f.cloth.material.uniforms.toePull=idleToe;
+}
 // Project the actual heel and forefoot onto a transparent studio floor. The underside remains fully accessible.
 function makeFootShadow(){
- const size=384,tilt=-.055,cs=Math.cos(tilt),sn=Math.sin(tilt),border=.33;
+ const size=384,tilt=body.rotation.z,cs=Math.cos(tilt),sn=Math.sin(tilt),border=.33;
  let bottom=Infinity,x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
  const planes=footParts.map(f=>{
   const attr=f.cloth.geometry.attributes.position,rows=footData.rows,cols=footData.cols,quads=[];
@@ -6640,7 +6667,7 @@ function makeFootShadow(){
   ctx.fill();out.filter=`blur(${blur}px)`;out.globalAlpha=opacity;out.drawImage(cut,0,0);
  }
  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(dx,dz),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(canvas),transparent:true,depthWrite:false,opacity:.65}));
- shadow.rotation.x=-Math.PI/2;shadow.position.set((x1+x0)/2,bottom-.006,(z1+z0)/2);shadow.renderOrder=-1;scene.add(shadow);return shadow;
+ shadow.rotation.x=-Math.PI/2;shadow.position.set((x1+x0)/2,bottom+pelvisDrop-.006,(z1+z0)/2);shadow.renderOrder=-1;scene.add(shadow);return shadow;
 }
 let footShadow=makeFootShadow();
 </script><script>'use strict';
@@ -6739,7 +6766,6 @@ const cameraFocus=new THREE.Vector3();
 let overviewHeight=4.0,zoomFactor=1;
 let goalAngle=-.115,pitch=.032,goalPitch=.032,orbit=null,dressPinned=false;
 let lastClock=0,elapsed=0,accumulator=0,tension=0,lastMeter=-1,toastTimer;
-const swing={x:0,y:0,vx:0,vy:0};
 const clothMeshes=legs.map(l=>l.cloth);
 const projectPoint=new THREE.Vector3(),dragPlane=new THREE.Plane(),planeNormal=new THREE.Vector3(),onPlane=new THREE.Vector3();
 let toolMode='press',bareSkin=false,contact=null,footGrab=null,contactClock=0;
@@ -6782,7 +6808,7 @@ function contactAt(hit,e){
  }
  const side=m.userData.limbSide??(tissuePoint.x<0?-1:1),frame=limbFrames[side<0?0:1];
  const anatomical=tissuePoint.clone();
- if(frame&&anatomical.y<2.82){anatomical.y-=frame.lift;anatomical.sub(frame.hip).applyQuaternion(frame.inverse).add(frame.hip);}
+ if(frame)restPoint(anatomical,frame);
  const y=restHeight(anatomical.y,side),calf=gauss(y,.97,.48),knee=gauss(y,1.62,.21),onFoot=anatomical.y<stanceHeight(0,side)-.055;
  const softness=onFoot?(Math.abs(tissueAxis.y)>.45?.75:.60):clamp(.92+.22*calf-.52*knee,.48,1.15);
  return {point,axis,tissuePoint,tissueAxis,gap,profile,layer,softness,onFoot,pressure:e.pointerType==='pen'?clamp(e.pressure,.10,1):null};
@@ -6823,6 +6849,9 @@ function stepTouch(dt){
 }
 function footPin(hit){
  const foot=hit.object.userData.foot;footGrab={foot,uv:hit.uv.clone(),anchor:hit.point.clone(),normal:hitNormal(hit),target:new THREE.Vector3(),offset:new THREE.Vector3(),speed:new THREE.Vector3(),down:true};
+ for(const f of footParts)f.cloth.material.uniforms.toePull=f===foot?contactUniforms.toePull:idleToe;
+ contactUniforms.toePull.value.set(0,0,0);contactUniforms.pullAxis.value.copy(footGrab.normal);
+ contactUniforms.footBarrier.value.copy(foot.barrier);
  contactUniforms.pullCenter.value.copy(localPoint(hit.point));contactUniforms.toeReach.value=hosieryResponse[fabric.color].radius*1.65;
  camera.getWorldDirection(planeNormal);dragPlane.setFromNormalAndCoplanarPoint(planeNormal,hit.point);clothSound.begin();interacted=true;hint.classList.add('gone');
 }
@@ -6835,7 +6864,7 @@ function moveFootPull(){const g=footGrab;if(!g?.down||!ray.ray.intersectPlane(dr
  const local=d.clone().multiplyScalar(len?travel/len:0).applyQuaternion(body.quaternion.clone().invert());const normal=g.normal;
  local.addScaledVector(normal,-local.dot(normal));g.target.copy(local).multiplyScalar(.56*p.stretch).addScaledVector(normal,travel*.47);
  tension=testing?travel/(.56*limit):len/limit;clothSound.drag(g.target,tension);
- if(!testing&&tension>=1){tearPiece(g.foot,g.uv,d,false);clothSound.tear();release(true);}
+ if(!testing&&tension>=1){tearPiece(g.foot,g.uv,d,false);clothSound.tear();release();}
 }
 function changeTool(mode){
  if(activePointer!==null||grab?.held||drape.pinch)release();liftPress();toolMode=mode;
@@ -6853,7 +6882,7 @@ const viewPoses=[
 ];
 function positionCamera(){
  const cp=Math.cos(pitch),close=smooth(1.05,2.85,zoomFactor),under=smooth(.20,1.44,-pitch);
- const fov=12+16*close+30*under,distance=camHeight/(2*Math.tan(fov*Math.PI/360));
+ const fov=8.5+19.5*close+30*under,distance=camHeight/(2*Math.tan(fov*Math.PI/360));
  const aspect=stage.clientWidth/Math.max(1,stage.clientHeight),far=distance+12.,near=Math.max(.025,distance-6.4);
  if(camera.fov!==fov||camera.aspect!==aspect||camera.far!==far||camera.near!==near){camera.near=near;camera.fov=fov;camera.aspect=aspect;camera.far=far;camera.updateProjectionMatrix();}
  camera.position.set(Math.sin(angle)*distance*cp,distance*Math.sin(pitch),Math.cos(angle)*distance*cp).add(cameraFocus);
@@ -6875,7 +6904,7 @@ function frameView(index){
  zoomFactor=clamp(overviewHeight/span,1,8);cameraFocus.set(...p.focus);
  goalAngle=angle+Math.atan2(Math.sin(p.yaw-angle),Math.cos(p.yaw-angle));goalPitch=p.tilt;
  angle=goalAngle;pitch=goalPitch;updateLens();
- if(stance&&index>=4)fitStandingFeet();
+ if(index>=4)fitStandingFeet();
  zoomSlider.value=zoomFactor;const label=zoomFactor.toFixed(2)+'×';$('#zoomValue').textContent=label;zoomSlider.setAttribute('aria-valuetext',label);syncViewButtons();
 }
 
@@ -7473,7 +7502,7 @@ function targetFromVector(delta){
  const depth=(testing?0:.016)+Math.min(.40,travel*.57);
  grab.target.copy(delta).multiplyScalar(response.stretch*(length?travel/length:0)).addScaledVector(planeNormal,-depth*response.stretch).applyQuaternion(body.quaternion.clone().invert());
  tension=testing?travel/reach:length/limit;clothSound.drag(grab.target,tension);
- if(!testing&&tension>=1){clothSound.tear();reflex.side=grab.leg.side;reflex.pulse=.19;tear(grab.leg,grab.uv,delta,grab);release(true);}
+ if(!testing&&tension>=1){clothSound.tear();reflex.side=grab.leg.side;reflex.pulse=.19;tear(grab.leg,grab.uv,delta,grab);release();}
 }
 canvas.addEventListener('pointermove',e=>{
  if(activePointer!==null&&activePointer!==e.pointerId)return;
@@ -7500,7 +7529,7 @@ canvas.addEventListener('pointermove',e=>{
    if(pin.weave){
     tension=loadSkirtSample(pin,delta,profile);
    }else{
-    tension=Math.min(1,dist/limit);if(tension>=1){tearPiece(skirtDamage,pin.uv,delta,true);clothSound.tear();release(true);return;}
+    tension=Math.min(1,dist/limit);if(tension>=1){tearPiece(skirtDamage,pin.uv,delta,true);clothSound.tear();release();return;}
     pin.delta.copy(delta).multiplyScalar(profile.stretch).clampLength(0,limit).addScaledVector(planeNormal,-Math.min(.30,dist*.48)).applyQuaternion(body.quaternion.clone().invert());
    }
    clothSound.drag(pin.delta,tension,true);
@@ -7516,13 +7545,13 @@ function finishOrbit(){
  angle=goalAngle;pitch=goalPitch;orbit=null;positionCamera();
  canvas.style.cursor='grab';
 }
-function release(broken=false){
+function release(){
  liftPress();clothSound.stopStroke();
  finishOrbit();dressPinned=false;drape.release();
  $('#unpin').hidden=true;
  if(grab?.held){const n=grab.contactNode;
   grab.releaseLift=n?Math.max(0,n.dx*n.nx+n.dy*n.ny+n.dz*n.nz):0;
-  grab.pinned=false;grab.held=false;grab.age=0;grab.target.set(0,0,0);if(broken)swing.vx+=.11;}
+  grab.pinned=false;grab.held=false;grab.age=0;grab.target.set(0,0,0);}
  const id=activePointer;activePointer=null;keyboard=false;
  if(id!==null&&canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
  glove.visible=false;canvas.style.cursor='grab';showStatus();
@@ -7760,10 +7789,6 @@ function physics(dt){
  const held=grab?.held;
  if(!held&&!drape.pinch&&!footGrab?.down)tension*=Math.exp(-dt*9);
  const elastic=fabric.elastic/100;
- const forcing=toolMode==='stretch'?null:held?grab.target:drape.pinch?.delta;
- const swayX=forcing?forcing.x*.065:0,swayY=forcing?forcing.y*.05:0;
- swing.vx+=((swayX-swing.x)*62-6*swing.vx)*dt;swing.vy+=((swayY-swing.y)*62-6*swing.vy)*dt;
- swing.x+=swing.vx*dt;swing.y+=swing.vy*dt;
  if(!grab)return;
  const {nodes,target,leg}=grab;
  const anchor=grab.anchorIndex;
@@ -7856,12 +7881,10 @@ for(const leg of legs)leg.colliders=Array.from({length:257},(_,i)=>{
  }
  return {cx:c.x,cz:c.z,radial,u,bound:Math.max(...radial)+.032,base:radial.slice()};
 });
-// The ankle and pelvis stay planted. Opposing upper- and lower-leg weights carry
-// the knee inward and slightly forward while the local leg cross-section keeps its volume.
 function poseTravel(y,leg){
- const w=Math.pow(smooth(.38,1.61,y),1.18)*(1-smooth(1.66,3.00,y));
- const available=Math.max(0,Math.abs(legCenter(y,leg.side).x)-sampleProfile(y,1)-.023);
- return [Math.min(w*.162,available)*-leg.side,w*.055];
+ // Soft tissue braces around the loaded limb, with the hip, knee and ankle centres fixed.
+ const w=smooth(.36,.91,y)*(1-smooth(2.26,2.78,y))*smooth(.10,.36,Math.abs(y-kneeLandmark));
+ return [-leg.side*.015*w,.010*w];
 }
 for(const leg of legs){
  leg.calmRest=leg.rest.slice();
@@ -7873,10 +7896,8 @@ for(const leg of legs){
   [row.travelX,row.travelZ]=poseTravel(j*torsoHeight/(leg.colliders.length-1),leg);
  }
 }
-const reflex={value:0,velocity:0,onset:0,pulse:0,excitation:0,lastLoad:0,side:1,following:0,balance:0};
+const reflex={value:0,velocity:0,onset:0,pulse:0,excitation:0,lastLoad:0,side:1,following:0};
 function setLegPose(leg,value){
- // The crossed thighs already overlap in the front view. Leave clearance during the pulling reflex.
- if(stance===1)value*=.32;
  if(Math.abs(leg.poseAmount-value)<1e-6)return;
  const cloth=leg.cloth.geometry,skin=leg.skin.geometry,visible=cloth.attributes.position.array;
  const p=skin.attributes.position.array;const livePatch=grab?.meshLegs.includes(leg);
@@ -7915,14 +7936,13 @@ function tickReflex(dt){
  reflex.velocity=(reflex.velocity-omega*b*dt)*e;
  if(!target&&reflex.value<.0003&&Math.abs(reflex.velocity)<.005){reflex.value=0;reflex.velocity=0;}
  reflex.following+=(reflex.value*.88-reflex.following)*(1-Math.exp(-dt*8.2));
- reflex.balance+=(reflex.side*reflex.following-reflex.balance)*(1-Math.exp(-dt*6.5));
- if(!reflex.value&&reflex.following<.0006){reflex.following=0;reflex.balance=0;}
+ if(!reflex.value&&reflex.following<.0006)reflex.following=0;
  let changed=false;
  for(const leg of legs)if(setLegPose(leg,leg.side===reflex.side?reflex.value:reflex.following))changed=true;
  if(changed)joinKnitNormals(joinedStitches);
 }
 function settleReflex(){
- reflex.balance=reflex.following=reflex.value=reflex.velocity=reflex.onset=reflex.pulse=reflex.excitation=reflex.lastLoad=0;
+ reflex.following=reflex.value=reflex.velocity=reflex.onset=reflex.pulse=reflex.excitation=reflex.lastLoad=0;
  for(const leg of legs)setLegPose(leg,0);
  joinKnitNormals(joinedStitches);
 }
@@ -7997,7 +8017,7 @@ onTap($('#undoTear'),undoTear);
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.code==='KeyZ'&&lastTear&&!$('#guide').open&&!e.target.matches('input,textarea,[contenteditable=true]')){e.preventDefault();undoTear();}});
 function repair(){
  lastTear=null;
- release();parkPatch();settleReflex();dressHull.clear();drape.reset();tension=0;swing.vx=0;swing.vy=0;swing.x=0;swing.y=0;
+ release();parkPatch();settleReflex();dressHull.clear();drape.reset();tension=0;
  clearTouch();for(const owner of allDamage())if(owner.holes.length)clearDamage(owner);
  showStatus();toast('织物已复原');
 }
@@ -8118,18 +8138,54 @@ const standingBind=footParts.map(f=>{
  });
  return {leg,parts,neutralRows:leg.colliders};
 });
-function hipFrame(bind,angles){
- const {leg,parts}=bind,side=leg.side,center=legCenter(2.84,side);
- const hip=new THREE.Vector3(center.x,2.84+stanceHeight(2.84,side),center.z);
- const [yaw,roll,pitch]=angles.map(THREE.MathUtils.degToRad);
- const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch,yaw,roll,'YXZ'));
- const p=new THREE.Vector3(),sole=parts[3].position,sn=Math.sin(-.055),cs=Math.cos(-.055);
- let floor=Infinity,posed=Infinity;
- for(let i=0;i<sole.length;i+=3){
-  p.fromArray(sole,i);floor=Math.min(floor,p.x*sn+p.y*cs);
-  p.sub(hip).applyQuaternion(q).add(hip);posed=Math.min(posed,p.x*sn+p.y*cs);
+// Derive the plant angle from the actual heel and metatarsal pads on the mirrored foot mesh.
+const plantAngle=(()=>{
+ const {footRest,plantarData}=footParts[1].skin.geometry.attributes;
+ let angle=0;
+ for(let pass=0;pass<3;pass++){
+  let heel=-1,ball=-1,lowest=[Infinity,Infinity];
+  for(let i=0;i<footRest.count;i++){
+   const t=plantarData.getY(i),region=t<.30?0:t>.58&&t<.83?1:-1;
+   if(region<0||plantarData.getZ(i)<.45)continue;
+   const y=footRest.getY(i)*Math.cos(angle)-footRest.getZ(i)*Math.sin(angle);
+   if(y<lowest[region]){lowest[region]=y;if(region===0)heel=i;else ball=i;}
+  }
+  angle=Math.atan2(footRest.getY(ball)-footRest.getY(heel),footRest.getZ(ball)-footRest.getZ(heel));
  }
- return {q,inverse:q.clone().invert(),hip,lift:(floor-posed)/cs};
+ return new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),angle);
+})();
+function standingFrames(pose){
+ const rad=THREE.MathUtils.degToRad,up=new THREE.Vector3(0,1,0),roll=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),rad(pose.tilt));
+ const unroll=roll.clone().invert();
+ const bones=legs.map((leg,i)=>{
+  const side=leg.side,hip=jointCenter(hipLandmark,side),knee=jointCenter(kneeLandmark,side),ankle=ankleLandmark(side);
+  const [x,z,turn]=pose.feet[i],floorAnkle=new THREE.Vector3(x,ankle.y,z),worldHip=hip.clone().applyQuaternion(roll);
+  const femur=hip.distanceTo(knee),tibia=knee.distanceTo(ankle),reach=femur+tibia-.005;
+  const horizontal=(x-worldHip.x)**2+(z-worldHip.z)**2;
+  const drop=floorAnkle.y-worldHip.y+Math.sqrt(reach*reach-horizontal);
+  return {hip,knee,ankle,femur,tibia,turn,floorAnkle,drop,collar:stanceHeight(0,side)};
+ });
+ // The pelvis has one height. Solve both knees against the planted ankles without scaling either bone.
+ pelvisDrop=Math.min(...bones.map(f=>f.drop));
+ for(const [i,f] of bones.entries()){
+  const {hip,knee,ankle,femur,tibia}=f;
+  const yaw=new THREE.Quaternion().setFromAxisAngle(up,rad(f.turn));
+  f.planted=f.floorAnkle.clone();f.planted.y-=pelvisDrop;f.planted.applyQuaternion(unroll);
+  const line=f.planted.clone().sub(hip),dist=line.length();line.divideScalar(dist);
+  const along=(dist*dist+femur*femur-tibia*tibia)/(2*dist);
+  const forward=new THREE.Vector3(0,0,1).applyQuaternion(yaw).applyQuaternion(unroll);
+  forward.addScaledVector(line,-forward.dot(line)).normalize();
+  f.bent=hip.clone().addScaledVector(line,along).addScaledVector(forward,Math.sqrt(Math.max(0,femur*femur-along*along)));
+  const facing=unroll.clone().multiply(yaw);f.foot=facing.clone().multiply(plantAngle);
+  function align(rest,posed){
+   const direction=rest.normalize().applyQuaternion(facing);
+   return new THREE.Quaternion().setFromUnitVectors(direction,posed.normalize()).multiply(facing);
+  }
+  f.thigh=align(knee.clone().sub(hip),f.bent.clone().sub(hip));
+  f.shin=align(ankle.clone().sub(knee),f.planted.clone().sub(f.bent));
+  limbFrames[i]=f;
+ }
+ body.rotation.z=rad(pose.tilt);body.position.y=pelvisDrop;body.updateMatrixWorld(true);
 }
 function placeLimb(bind){
  const {leg,parts}=bind,side=leg.side,frame=limbFrames[side<0?0:1];
@@ -8139,9 +8195,8 @@ function placeLimb(bind){
   attrs.position.array.set(part.position);attrs.normal.array.set(part.normal);
   if(part.wale)attrs.restWale.array.set(part.wale);
   if(frame)for(let i=0;i<part.position.length;i+=3){
-   p.fromArray(part.position,i);const w=poseWeight(p.y);if(!w)continue;
-   posePoint(p,side).toArray(attrs.position.array,i);
-   const q=w===1?frame.q:frameRotation.slerpQuaternions(unitFrame,frame.q,w);
+   p.fromArray(part.position,i);const [q,from,to]=limbTransform(frame,p.y);
+   p.sub(from).applyQuaternion(q).add(to).toArray(attrs.position.array,i);
    n.fromArray(part.normal,i).applyQuaternion(q).toArray(attrs.normal.array,i);
    if(part.wale)n.fromArray(part.wale,i).applyQuaternion(q).toArray(attrs.restWale.array,i);
   }
@@ -8153,7 +8208,7 @@ function placeLimb(bind){
 }
 // Intersect the posed surface with horizontal collision planes. Work up the existing mesh one row at a time.
 function posedColliders(bind){
- const {leg,neutralRows}=bind;if(!stance)return neutralRows;
+ const {leg,neutralRows}=bind;
  const pos=leg.baseSkin,U=leg.U,stride=3*(U+1),cursors=new Uint16Array(U),xs=new Float64Array(U),zs=new Float64Array(U);
  const angles=new Float64Array(U+1),radii=new Float64Array(U+1);
  return neutralRows.map((original,j)=>{
@@ -8179,18 +8234,38 @@ function posedColliders(bind){
   return {cx,cz,bindX:cx,bindZ:cz,base:radial.slice(),radial,u,bound:Math.max(...radial)+.032,travelX:original.travelX,travelZ:original.travelZ};
  });
 }
-function selectStance(next){
- if(next===stance)return;
+// Limit an inward pull at the free space between the two posed stocking shells.
+function footBarriers(){
+ const samples=footParts.map(f=>f.cloth.geometry.attributes.position),axes=new THREE.Vector2();
+ let best=-Infinity;
+ function edge(a,x,z,side,step){
+  let v=-Infinity;for(let i=0;i<a.count;i+=step)v=Math.max(v,side*(a.getX(i)*x+a.getZ(i)*z));return side*v;
+ }
+ for(let i=0;i<72;i++){
+  const a=i*TAU/72,x=Math.cos(a),z=Math.sin(a),gap=edge(samples[1],x,z,-1,7)-edge(samples[0],x,z,1,7);
+  if(gap>best){best=gap;axes.set(x,z);}
+ }
+ const {x,y:z}=axes,left=edge(samples[0],x,z,1,1),right=edge(samples[1],x,z,-1,1),mid=(left+right)/2;
+ for(const [i,f] of footParts.entries()){
+  const sign=i?-1:1;f.barrier=new THREE.Vector4(sign*x,0,sign*z,sign*mid-.0015);
+ }
+}
+function selectStance(next,initial=false){
+ if(next===stance&&!initial)return;
  release();parkPatch();clearTouch();settleReflex();stance=next;
- for(const [i,bind] of standingBind.entries()){
-  limbFrames[i]=next?hipFrame(bind,standingPoses[next].angles[i]):null;placeLimb(bind);
+ standingFrames(standingPoses[next]);
+ for(const bind of standingBind){
+  placeLimb(bind);
   const leg=bind.leg;leg.colliders=posedColliders(bind);updateTearRelief(leg);
  }
+ footBarriers();
  // The pelvis and waistband are shared. Lower skirt contact and foot shadows follow the new footprint.
+ if(initial)standingHulls.length=0;
  dressHull=standingHulls[next]??(standingHulls[next]=makeDressHull());dressHull.clear();refitSkirt();
  scene.remove(footShadow);footShadow.geometry.dispose();footShadow.material.map.dispose();footShadow.material.dispose();footShadow=makeFootShadow();
  if(view>=4)frameView(view);
 }
+selectStance(0,true);
 function fitStandingFeet(){
  const p=new THREE.Vector3(),bounds=new THREE.Box3(),right=new THREE.Vector3(),up=new THREE.Vector3();
  for(let pass=0;pass<2;pass++){
@@ -8249,7 +8324,6 @@ function animate(ms){
   accumulator-=step;
  }
  drape.flush();
- body.rotation.z=-.055+clamp(-swing.x*.54+reflex.balance*.018,-.045,.045)+(reduced?0:Math.sin(elapsed*.77)*.0022);
  body.position.x=Math.sin(body.rotation.z)*.22;body.updateMatrixWorld(true);
  if(grab){
   updateContactSkin(grab);updateMeshStrain(grab);
