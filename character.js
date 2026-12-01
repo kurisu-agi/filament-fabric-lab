@@ -17,6 +17,7 @@ const character = (() => {
   };
 
   function add(name, geometry, material) {
+    geometry.setAttribute('bindPoint', geometry.attributes.position.clone());
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = name;
     mesh.userData.character = true;
@@ -46,6 +47,7 @@ const character = (() => {
     g.setIndex(idx);
     g.computeVertexNormals();
     if (closed) {
+      g.userData.seam = [cols, rows];
       const n = g.attributes.normal, a = vec(), b = vec();
       for (let j = 0; j <= rows; j++) {
         const left = j * (cols + 1), right = left + cols;
@@ -80,11 +82,12 @@ const character = (() => {
   }
 
   const vertexShader = `
+    attribute vec3 bindPoint;
     varying vec3 N, P;
     varying vec2 chart;
     void main() {
       N = normal;
-      P = position;
+      P = bindPoint;
       chart = uv;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
     }`;
@@ -599,17 +602,22 @@ const character = (() => {
   add('long-straight-hair',surface(144,64,backHair),hair);
   // Overlapping tapered sections turn towards different points along the
   // blunt cut. They carry the same longitudinal grain all the way to the tip.
+  const sectionCharts = new Map();
   for (const [i,middle] of [.065,.145,.243,.365,.491,.609,.721,.833,.943].entries()) {
-    add('back-hair-section',surface(10,36,(u,v)=>{
+    // Each overlay follows the same guide interpolation as the hair beneath it.
+    const angles=[];
+    const mesh=add('back-hair-section',surface(10,36,(u,v)=>{
       const q=2*u-1, taper=.12+.88*smooth(0,.19,v);
       const flow=.015*Math.sin(Math.PI*v+i*1.2)*(1-v);
       const along=middle+flow+q*(.029+.006*Math.sin(i))*taper;
+      angles.push(along);
       const p=backHair(along,v), a=curtainStart+along*curtainArc;
       const relief=.003+.009*(1-q*q)*Math.sin(Math.PI*v);
       p.x+=relief*Math.sin(a);p.z+=relief*Math.cos(a);
       p.y-= (.047+.024*Math.sin(i*2.2))*(1-smooth(0,.20,v));
       return p;
     }),strand);
+    sectionCharts.set(mesh,Float32Array.from(angles));
   }
   for(const s of [-1,1]) {
     add('side-hair-return',surface(18,42,(u,v)=>{
@@ -643,6 +651,7 @@ const character = (() => {
     [286,222],[295,242],[304,251],[325,269]
   ]);
   const partLines=[75,105,125,149,167,186,215,233,249,276,296,325];
+  const fringeLocks=[];
   const castShadow=new Path2D();
   for(let k=0;k<partLines.length-1;k++) {
     const left=partLines[k], right=partLines[k+1];
@@ -656,7 +665,8 @@ const character = (() => {
       return dome(a,p,lift);
     }
     const cols=Math.max(10,Math.ceil((right-left)/1.15));
-    add(k===5?'centre-fringe':'fringe',surface(cols,48,fringePoint),strand);
+    const mesh=add(k===5?'centre-fringe':'fringe',surface(cols,48,fringePoint),strand);
+    fringeLocks.push({mesh,point:t=>fringePoint(.5,.20*(1-t))});
     // The leaf edge on the forehead casts one thin, warm shadow.
     for(let i=0;i<=cols;i++) {
       const tip=fringePoint(i/cols,0);
@@ -690,10 +700,11 @@ const character = (() => {
   }
   // Shorter temple pieces leave the bowl of the ear visible. The two longer
   // forelocks turn over the collar and then lie on the front of the jacket.
+  const freeLocks=[];
   function tress(name, guide, widths, side) {
     const path=new THREE.CatmullRomCurve3(guide.map(([x,y,z])=>vec(side*x,y,z)));
     const width=table(widths.map((w,i)=>[i/(widths.length-1),w]));
-    add(name,surface(18,56,(u,v)=>{
+    const mesh=add(name,surface(18,56,(u,v)=>{
       const t=1-v,p=path.getPoint(t),q=2*u-1;
       const tangent=path.getTangent(t);
       const facing=vec(side*.38,0,1).normalize();
@@ -702,6 +713,7 @@ const character = (() => {
       return p.addScaledVector(across,q*w)
         .addScaledVector(facing,.013*(1-q*q)*Math.min(1,w/.04));
     }),strand);
+    freeLocks.push({mesh,point:t=>path.getPoint(t)});
   }
   for (const s of [-1,1]) {
     const d=s>0?.019:0;
@@ -734,6 +746,257 @@ const character = (() => {
     add(batch.name,g,mat);
   }
 
+  // A small set of pinned guide chains carries the mass. Render vertices only
+  // interpolate their offsets once per displayed frame.
+  const guides=[],nodes=[];
+  function guide(sample,count,drag,stiffness,damping,inertia,travel,contact='') {
+    const first=nodes.length;
+    for(let j=0;j<=count;j++){
+      const rest=sample(j/count),axis=vec(),parent=nodes[first+j-1];
+      if(j)axis.subVectors(rest,parent.rest);
+      const length=axis.length();
+      if(j)axis.multiplyScalar(1/length);
+      nodes.push({rest,p:rest.clone(),prev:rest.clone(),axis,length,
+        radius:travel*(j/count)**.78,azimuth:Math.atan2(rest.x,rest.z)});
+    }
+    const g={first,count,drag,stiffness,damping,inertia,contact};
+    guides.push(g);return g;
+  }
+  const backGuides=Array.from({length:13},(_,i)=>
+    guide(t=>backHair(i/12,1-t),5,1.12,34,4.7,.80,.41,'back'));
+  const hemGuides=Array.from({length:17},(_,i)=>
+    guide(t=>coatPoint(i/16,mix(.34,0,t)),3,.70,85,5.3,.45,.13,'hem'));
+  const armGuides=[-1,1].map(s=>guide(t=>{
+    const h=mix(5.63,3.39,t),y=h;
+    return vec(s*arm(y,1),h,arm(y,2));
+  },3,.16,53,6.8,.55,.16,'arm'));
+  const tailGuides=[-1,1].map(s=>guide(t=>{
+    const x=s*mix(.031,.132,t),y=mix(5.63,5.365,t);
+    return vec(x,y,front(x,y)+.056);
+  },3,1.85,77,4.9,.75,.090,'bow'));
+  const loopGuides=[-1,1].map(s=>guide(t=>{
+    const x=s*(.031+.197*t),y=5.64+.020*t;
+    return vec(x,y,front(x,y)+.055);
+  },2,1.05,110,5.6,.55,.061,'bow'));
+  const freeGuides=new Map();
+  for(const {mesh,point} of freeLocks){
+    let first=0;while(first<.8 && point(first).y>6.40)first+=.02;
+    freeGuides.set(mesh,guide(t=>point(mix(first,1,t)),4,.88,56,4.9,.60,.23,'lock'));
+  }
+  for(const {mesh,point} of fringeLocks)
+    freeGuides.set(mesh,guide(point,2,.11,165,11,.09,.010));
+  const spine=guide(t=>vec(0,4.06+1.62*t,.057*t),1,.125,148,10,.48,.055);
+  const armNames=new Set(['blazer-sleeve','sleeve-button','shirt-cuff','cuff-facing',
+    'hand-palm','finger','thumb','nail-plate']);
+  const backNames=new Set(['long-straight-hair','hair-lining','side-hair-return']);
+  const ribbonNames=new Set(['silk-bow-loop','ribbon-return','ribbon-tail']);
+
+  function bindGeometry(mesh) {
+    const geo=mesh.geometry,p=geo.attributes.position,uv=geo.attributes.uv,name=mesh.name;
+    const section=sectionCharts.get(mesh),free=freeGuides.get(mesh);
+    const armPiece=armNames.has(name),back=backNames.has(name)||!!section;
+    const ids=new Uint16Array(p.count*4),weights=new Float32Array(ids.length),spineWeight=new Float32Array(p.count);
+    let deforms=false;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i),side=Number(x>=0);
+      spineWeight[i]=armPiece||back||free?1:smooth(4.04,5.49,y);
+      let g,h,blend=0,t;
+      if(free)g=free;
+      else if(armPiece){
+        g=armGuides[side];
+        if(name==='hand-palm'||name==='finger'||name==='thumb'||name==='nail-plate')t=g.count;
+      }
+      else if(ribbonNames.has(name)){
+        g=name==='ribbon-tail'?tailGuides[side]:loopGuides[side];
+        if(name!=='ribbon-tail')t=clamp((Math.abs(x)-.031)/.197,0,1)*g.count;
+      }else if(back||y<4.32){
+        let u;
+        if(section)u=section[i];
+        else if(back)u=name==='side-hair-return'?(side?0:1):uv.getX(i);
+        else{
+          const mid=(jacket(y,2)+jacket(y,3))/2;
+          const a=Math.atan2(x/jacket(y,1),(z-mid)/(jacket(y,2)-mid));
+          u=(a<0?a+TAU:a)/TAU;
+        }
+        const ring=back?backGuides:hemGuides,sector=clamp(u,0,1)*(ring.length-1);
+        const k=Math.min(ring.length-2,Math.floor(sector));
+        g=ring[k];h=ring[k+1];blend=sector-k;
+      }
+      if(!g)continue;
+      deforms=true;
+      const bind=(guide,slot,w)=>{
+        let q=t;
+        if(q===undefined){
+          let j=0;
+          while(j<guide.count-1 && y<nodes[guide.first+j+1].rest.y)j++;
+          const y0=nodes[guide.first+j].rest.y,y1=nodes[guide.first+j+1].rest.y;
+          q=j+clamp((y0-y)/(y0-y1),0,1);
+        }
+        const k=Math.min(guide.count-1,Math.floor(q)),v=q-k;
+        ids[4*i+slot]=guide.first+k;ids[4*i+slot+1]=guide.first+k+1;
+        weights[4*i+slot]=w*(1-v);weights[4*i+slot+1]=w*v;
+      };
+      bind(g,0,1-blend);
+      if(h)bind(h,2,blend);
+    }
+    p.setUsage(THREE.DynamicDrawUsage);
+    geo.attributes.normal.setUsage(THREE.DynamicDrawUsage);
+    geo.computeBoundingSphere();
+    geo.computeBoundingBox();
+    return {geo,ids,weights,spineWeight,deforms,restBox:geo.boundingBox.clone(),
+      restSphere:geo.boundingSphere.clone(),restNormal:geo.attributes.normal.array.slice(),
+      rigid:spineWeight.every(w=>w===1)&&(!deforms||['hand-palm','finger','thumb','nail-plate'].includes(name))};
+  }
+  const bindings=meshes.map(bindGeometry),offset=new Float32Array(nodes.length*3);
+  const inverse=new THREE.Quaternion(),axisUp=vec(),wind=vec(),delta=vec(),air=vec();
+  const turnMatrix=new THREE.Matrix4(),spinCenter=vec(0,hipLandmark,dressCenterZ);
+  const posture=new THREE.Euler(),postureMatrix=new THREE.Matrix4();
+  let twist=0,twistSpeed=0,awake=0,dirty=false;
+
+  function collideGuide(node,contact) {
+    const {p,rest}=node;
+    if((contact==='lock'||contact==='back') && p.y>=3.39 && p.y<=5.64){
+      const dx=(Math.abs(p.x)-arm(p.y,1))/arm(p.y,3);
+      if(Math.abs(dx)<1){
+        const dz=arm(p.y,4)*Math.sqrt(1-dx*dx),center=arm(p.y,2);
+        if(rest.z<center)p.z=Math.min(p.z,Math.max(rest.z,center-dz-.010));
+        else p.z=Math.max(p.z,Math.min(rest.z,center+dz+.010));
+      }
+    }
+    if(contact==='hem'){
+      const radius=Math.hypot(rest.x,rest.z),nx=rest.x/radius,nz=rest.z/radius;
+      const inside=(rest.x-p.x)*nx+(rest.z-p.z)*nz-.006;
+      if(inside>0){p.x+=nx*inside;p.z+=nz*inside;}
+    }else if(contact==='arm'){
+      const side=Math.sign(rest.x);p.x=side*Math.max(side*p.x,Math.abs(rest.x)-.074);
+    }else if(p.y>=3.55 && p.y<5.79 && Math.abs(p.x)<jacket(p.y,1)){
+      const side=p.x/jacket(p.y,1),c=Math.sqrt(Math.max(0,1-side*side));
+      const f=jacket(p.y,2),b=jacket(p.y,3);
+      if(contact==='back'||(contact==='lock'&&rest.z<0)){
+        const ease=.185*(1-smooth(3.91,4.18,p.y))*c*(2*side*c)**2;
+        const shell=(f+b-(f-b)*c)/2-ease;
+        // The base pattern already follows the shoulders. Preserve its fitted
+        // ease on the inside layers when contact projects the guide outward.
+        p.z=Math.min(p.z,Math.max(rest.z,shell-.024));
+      }else if(contact==='lock'||contact==='bow'){
+        p.z=Math.max(p.z,Math.min(rest.z,front(p.x,p.y)+.018));
+      }
+    }
+  }
+  function step(dt,windTime,windStrength,turn=0){
+    if(!(dt>0))return;
+    const powered=windStrength>0 && windTime%2<1.24;
+    if(powered||turn)awake=4;
+    if(!awake)return;
+    inverse.copy(body.quaternion).invert();
+    axisUp.set(0,1,0).applyQuaternion(inverse);
+    const direction=gustHeading(Math.floor(windTime/2))-standYaw;
+    wind.set(Math.cos(direction),0,Math.sin(direction)).applyQuaternion(inverse);
+    // Re-express both position samples as the wearer turns beneath them.
+    for(const g of guides){
+      const damping=Math.exp(-g.damping*dt);
+      if(turn)turnMatrix.makeRotationAxis(axisUp,turn*g.inertia);
+      for(let j=1;j<=g.count;j++){
+        const n=nodes[g.first+j],parent=nodes[g.first+j-1],{p,prev,rest}=n;
+        if(turn){
+          p.sub(spinCenter).applyMatrix4(turnMatrix).add(spinCenter);
+          prev.sub(spinCenter).applyMatrix4(turnMatrix).add(spinCenter);
+        }
+        const along=wind.x*rest.x+wind.z*rest.z,radial=Math.hypot(rest.x,rest.z);
+        const speed=powered?gustSpeed(windTime,windStrength,.09*(along+1.25),
+          .81-.19*along/Math.max(.01,radial),n.azimuth):0;
+        delta.subVectors(p,prev);
+        air.copy(wind).multiplyScalar(speed).addScaledVector(delta,-1/dt);
+        const drag=g.drag*air.length();
+        air.multiplyScalar(drag/(1+dt*drag));
+        // At rest the shape of a cut panel or combed lock balances transverse
+        // gravity through bending. Its remaining load acts along the bind link.
+        air.addScaledVector(n.axis,-9.80665/.20*axisUp.dot(n.axis));
+        prev.copy(p);
+        p.addScaledVector(delta,damping).addScaledVector(air,dt*dt);
+        p.addScaledVector(delta.subVectors(rest,prev),g.stiffness*dt*dt);
+        delta.subVectors(p,parent.p).setLength(n.length);
+        p.copy(parent.p).add(delta);
+        delta.subVectors(p,rest).clampLength(0,n.radius);
+        p.copy(rest).add(delta);
+        if(g.contact)collideGuide(n,g.contact);
+      }
+    }
+    twist+=turn*.53;
+    twistSpeed+=(-69*twist-8*twistSpeed)*dt;
+    twist=clamp(twist+twistSpeed*dt,-.122,.122);
+    awake=Math.max(0,awake-dt);dirty=true;
+    if(!awake)resetMotion();
+  }
+
+  function updateNormals(geometry){
+    const p=geometry.attributes.position.array,n=geometry.attributes.normal.array,idx=geometry.index.array;
+    n.fill(0);
+    for(let f=0;f<idx.length;f+=3){
+      const a=3*idx[f],b=3*idx[f+1],c=3*idx[f+2];
+      const bx=p[b]-p[a],by=p[b+1]-p[a+1],bz=p[b+2]-p[a+2];
+      const cx=p[c]-p[a],cy=p[c+1]-p[a+1],cz=p[c+2]-p[a+2];
+      const x=by*cz-bz*cy,y=bz*cx-bx*cz,z=bx*cy-by*cx;
+      n[a]+=x;n[a+1]+=y;n[a+2]+=z;n[b]+=x;n[b+1]+=y;n[b+2]+=z;n[c]+=x;n[c+1]+=y;n[c+2]+=z;
+    }
+    for(let i=0;i<n.length;i+=3){
+      const x=n[i],y=n[i+1],z=n[i+2],inv=1/(Math.sqrt(x*x+y*y+z*z)||1);
+      n[i]=x*inv;n[i+1]=y*inv;n[i+2]=z*inv;
+    }
+    if(geometry.userData.seam)closeNormalSeam(geometry,...geometry.userData.seam);
+  }
+  function flush(){
+    if(!dirty)return;
+    for(let i=0;i<nodes.length;i++)
+      delta.subVectors(nodes[i].p,nodes[i].rest).toArray(offset,3*i);
+    const chest=nodes[spine.first+1];
+    posture.set((chest.p.z-chest.rest.z)/1.62,twist,-(chest.p.x-chest.rest.x)/1.62);
+    const m=postureMatrix.makeRotationFromEuler(posture).elements;
+    for(const binding of bindings){
+      const {geo,ids,weights,spineWeight,deforms,restNormal,rigid}=binding;
+      let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;
+      const pos=geo.attributes.position.array,rest=geo.attributes.bindPoint.array,norm=geo.attributes.normal.array;
+      for(let i=0,k=0;i<spineWeight.length;i++,k+=3){
+        let x=rest[k],y=rest[k+1]-4.06,z=rest[k+2];
+        if(deforms){
+          for(let j=4*i;j<4*i+4;j++){
+            const at=ids[j]*3,w=weights[j];
+            x+=offset[at]*w;y+=offset[at+1]*w;z+=offset[at+2]*w;
+          }
+        }
+        const w=spineWeight[i],fixed=1-w;
+        pos[k]=fixed*x+w*(m[0]*x+m[4]*y+m[8]*z);
+        pos[k+1]=4.06+fixed*y+w*(m[1]*x+m[5]*y+m[9]*z);
+        pos[k+2]=fixed*z+w*(m[2]*x+m[6]*y+m[10]*z);
+        minX=Math.min(minX,pos[k]);minY=Math.min(minY,pos[k+1]);minZ=Math.min(minZ,pos[k+2]);
+        maxX=Math.max(maxX,pos[k]);maxY=Math.max(maxY,pos[k+1]);maxZ=Math.max(maxZ,pos[k+2]);
+        if(rigid){
+          const a=restNormal[k],b=restNormal[k+1],c=restNormal[k+2];
+          norm[k]=m[0]*a+m[4]*b+m[8]*c;
+          norm[k+1]=m[1]*a+m[5]*b+m[9]*c;
+          norm[k+2]=m[2]*a+m[6]*b+m[10]*c;
+        }
+      }
+      if(!rigid)updateNormals(geo);
+      geo.attributes.position.needsUpdate=true;geo.attributes.normal.needsUpdate=true;
+      geo.boundingBox.min.set(minX,minY,minZ);geo.boundingBox.max.set(maxX,maxY,maxZ);
+      geo.boundingBox.getBoundingSphere(geo.boundingSphere);
+    }
+    dirty=false;
+  }
+  function resetMotion(){
+    for(const n of nodes){n.p.copy(n.rest);n.prev.copy(n.rest);}
+    twist=twistSpeed=awake=0;dirty=false;
+    // Spheres and trim tubes have authored normals. Return their exact bind
+    // samples as well as their positions after the last simulation step.
+    for(const {geo,restNormal,restBox,restSphere} of bindings){
+      const {position,bindPoint,normal}=geo.attributes;
+      position.array.set(bindPoint.array);normal.array.set(restNormal);
+      position.needsUpdate=true;normal.needsUpdate=true;
+      geo.boundingBox.copy(restBox);geo.boundingSphere.copy(restSphere);
+    }
+  }
+
   function syncOutfit() {
     const base=wardrobe.skirts[fabric.skirt].rgb ||
       [[42,44,48],[96,114,133],[108,53,62],[218,216,212]][fabric.skirt];
@@ -743,5 +1006,5 @@ const character = (() => {
     pocket.color.copy(coat.color).multiplyScalar(1.06);
     coatInk.color.copy(coat.color).multiplyScalar(.46);
   }
-  return {group,meshes,syncOutfit,top:7.10,bottom:-1.49};
+  return {group,meshes,syncOutfit,step,flush,resetMotion,top:7.10,bottom:-1.49};
 })();

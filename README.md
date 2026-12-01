@@ -24,4 +24,6 @@ npm run check
 
 Open `http://127.0.0.1:8080/tests/verify.html` for geometry, material and camera checks against the real scene. For a visual check, open the main page, rotate to the side and back, change standing pose and skirt color, zoom in, then return to the overview. Repeat at a narrow viewport.
 
-The added upper outfit is a visual model. It does not add upper-garment tearing or undressing. The appearance concept is a design reference; the procedural 3D result is verified separately in the browser. This repository does not configure hosting or publishing.
+Open `http://127.0.0.1:8080/tests/verify-motion.html` for wind, turning, inertia and damping checks. In the main page, use Rotate, stop and reverse direction, then toggle Pause wind in Settings to observe the response. Hair, clothing and the upper body share the skirt's fixed simulation clock and gusts. This extension preserves the published 0.1.1 character's resting geometry, textures and materials.
+
+The added upper outfit does not add upper-garment tearing or undressing. The appearance concept is a design reference; the procedural 3D result is verified separately in the browser. This fork is hosted at [GitHub Pages](https://kurisu-agi.github.io/filament-fabric-lab/) using the repository's existing main-branch publishing setting.
