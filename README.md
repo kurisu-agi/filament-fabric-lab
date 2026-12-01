@@ -2,6 +2,8 @@
 
 A browser clothing material viewer, extended with a **24-year-old adult** anime character: long straight black hair, white shirt, dark blazer, burgundy bow, arms and hands. The blazer follows the existing skirt color choices. Existing hosiery, skirt, leather trousers, footwear and standing poses remain available.
 
+The upper body includes a shaped jaw, painted facial features, layered hair, curved bow loops, cloth weave, lapel stitching, buttons and fingernails. Geometry and textures are generated locally with the embedded Three.js.
+
 This fork builds on [xiangyugd-crypto/filament-fabric-lab](https://github.com/xiangyugd-crypto/filament-fabric-lab), itself adapted from [Filament by liyue_ai](https://play.liyue.io/filament/). Original author credits and embedded third-party notices are retained. The upstream repository does not include a separate project license; the embedded Three.js MIT notice applies to Three.js.
 
 ## Run
